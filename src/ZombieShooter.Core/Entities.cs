@@ -18,7 +18,8 @@ public abstract class Entity(int id, Vector2 position, float radius)
     public float Radius { get; } = radius;
 }
 
-public sealed class Player(int id, Vector2 position) : Entity(id, position, 15)
+// Composite Leaf: one player answers the same team operations as a whole Team.
+public sealed class Player(int id, Vector2 position) : Entity(id, position, 15), ITeamComponent
 {
     public int Health { get; internal set; } = 100;
     public bool IsAlive => Health > 0;
@@ -37,6 +38,23 @@ public sealed class Player(int id, Vector2 position) : Entity(id, position, 15)
     internal long ActionVersion;
     internal float FireCooldown;
     internal float HurtCooldown;
+
+    // Wave reward: three stacked decorators for each weapon of a surviving player.
+    void ITeamComponent.UpgradeWeapons()
+    {
+        if (!IsAlive) return;
+        ActionVersion++;
+        PistolGear = new MagazineSizeBonus(new FireRateBonus(new DamageBonus(PistolGear, 5), 0.95f), 1);
+        ShotgunGear = new MagazineSizeBonus(new FireRateBonus(new DamageBonus(ShotgunGear, 3), 0.95f), 1);
+    }
+
+    void ITeamComponent.Revive(Vector2 position)
+    {
+        if (IsAlive) return;
+        Health = 50;
+        Position = position;
+        HurtCooldown = 2;
+    }
 }
 
 public class Zombie(int id, Vector2 position, ZombieArchetype archetype)

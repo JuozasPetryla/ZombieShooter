@@ -12,6 +12,15 @@ public sealed partial class GameSession : IGameSubject
     private readonly Random _random;
     private readonly IGameMode _mode;
     private readonly List<Player> _players = [];
+    // Composite client: team-wide operations; the team is also the Iterator aggregate.
+    private Team _team = new();
+    // Template Method: one shared, stateless effect per pickup kind.
+    private static readonly IReadOnlyDictionary<PickupKind, PickupEffect> PickupEffects =
+        new Dictionary<PickupKind, PickupEffect>
+        {
+            [PickupKind.Health] = new HealthPickupEffect(),
+            [PickupKind.Shotgun] = new ShotgunPickupEffect()
+        };
     private readonly List<Zombie> _zombies = [];
     private readonly List<Bullet> _bullets = [];
     private readonly List<Pickup> _pickups = [];
@@ -52,7 +61,7 @@ public sealed partial class GameSession : IGameSubject
         _mode = mode ?? new NormalMode();
         _random = new Random(seed);
         for (int i = 0; i < playerCount; i++)
-            _players.Add(_factory.CreatePlayer(new Vector2(Width / 2 + i * 50, Height / 2)));
+            AddPlayer(_factory.CreatePlayer(new Vector2(Width / 2 + i * 50, Height / 2)));
         Players = _players.AsReadOnly();
         Zombies = _zombies.AsReadOnly();
         Bullets = _bullets.AsReadOnly();
@@ -66,7 +75,7 @@ public sealed partial class GameSession : IGameSubject
     // Receiver operations are also validated when commands are executed directly.
     public bool TryReload(int playerId)
     {
-        var player = _players.Find(p => p.Id == playerId);
+        var player = FindPlayer(playerId);
         if (State == SessionState.GameOver || player is null) return false;
         if (!player.Gear.Reload(player)) return false;
         Notify(new("ReloadStarted", player.Id));
@@ -75,7 +84,7 @@ public sealed partial class GameSession : IGameSubject
 
     public bool TrySelectWeapon(int playerId, WeaponKind weapon)
     {
-        var player = _players.Find(p => p.Id == playerId);
+        var player = FindPlayer(playerId);
         if (State == SessionState.GameOver || player is null || !player.IsAlive ||
             !Enum.IsDefined(weapon) || player.Weapon == weapon ||
             (weapon == WeaponKind.Shotgun && player.WeaponTime <= 0)) return false;
@@ -100,8 +109,11 @@ public sealed partial class GameSession : IGameSubject
         if (!float.IsFinite(dt) || dt < 0 || dt > 0.1f) throw new ArgumentOutOfRangeException(nameof(dt));
         // MonoGame may issue an initial update with zero elapsed time.
         if (dt == 0 || State == SessionState.GameOver) return;
-        foreach (var player in _players.Where(p => p.IsAlive))
+        var players = _team.CreateIterator();
+        for (players.First(); !players.IsDone(); players.Next())
         {
+            var player = players.CurrentItem();
+            if (!player.IsAlive) continue;
             player.FireCooldown -= dt;
             player.HurtCooldown -= dt;
             player.WeaponTime = Math.Max(0, player.WeaponTime - dt);
@@ -115,8 +127,10 @@ public sealed partial class GameSession : IGameSubject
         }
         // Apply discrete actions before continuous input (including held fire).
         Commands.ExecutePending();
-        foreach (var player in _players.Where(p => p.IsAlive))
+        for (players.First(); !players.IsDone(); players.Next())
         {
+            var player = players.CurrentItem();
+            if (!player.IsAlive) continue;
             inputs.TryGetValue(player.Id, out var input);
             var move = SafeDirection(input.Move, false);
             player.Position = Clamp(player.Position + move * 220 * dt, player.Radius);
@@ -149,7 +163,7 @@ public sealed partial class GameSession : IGameSubject
         UpdateZombies(dt);
         UpdateBullets(dt);
         UpdatePickups(dt);
-        if (_players.All(p => !p.IsAlive))
+        if (!_team.IsAlive)
         {
             State = SessionState.GameOver;
             Commands.Clear();
@@ -160,17 +174,40 @@ public sealed partial class GameSession : IGameSubject
             State = SessionState.Intermission;
             IntermissionRemaining = _mode.IntermissionSeconds;
             // Upgrade surviving players' weapons at wave boundaries.
-            foreach (var player in _players.Where(p => p.IsAlive)) UpgradeWeapons(player);
+            _team.UpgradeWeapons();
             Notify(new("WaveCleared", Value: Wave));
             Notify(new("WeaponsUpgraded", Value: Wave));
             // Co-op players return at wave boundaries if their teammate survives.
-            foreach (var player in _players.Where(p => !p.IsAlive))
-            {
-                player.Health = 50;
-                player.Position = new Vector2(Width / 2, Height / 2);
-                player.HurtCooldown = 2;
-            }
+            _team.Revive(new Vector2(Width / 2, Height / 2));
         }
+    }
+
+    private void AddPlayer(Player player)
+    {
+        _players.Add(player);
+        _team.Add(player);
+    }
+
+    private Player? FindPlayer(int playerId)
+    {
+        var players = _team.CreateIterator();
+        for (players.First(); !players.IsDone(); players.Next())
+            if (players.CurrentItem().Id == playerId) return players.CurrentItem();
+        return null;
+    }
+
+    private Player? NearestAlivePlayer(Vector2 position)
+    {
+        Player? nearest = null;
+        float best = float.PositiveInfinity;
+        var players = _team.CreateIterator();
+        for (players.First(); !players.IsDone(); players.Next())
+        {
+            var player = players.CurrentItem();
+            float distance = Vector2.DistanceSquared(player.Position, position);
+            if (player.IsAlive && distance < best) { best = distance; nearest = player; }
+        }
+        return nearest;
     }
 
     private static Vector2 SafeDirection(Vector2 value, bool normalize)
@@ -205,14 +242,17 @@ public sealed partial class GameSession : IGameSubject
 
     private void UpdateZombies(float dt)
     {
+        var players = _team.CreateIterator();
         foreach (var zombie in _zombies)
         {
-            var target = _players.Where(p => p.IsAlive).MinBy(p => Vector2.DistanceSquared(p.Position, zombie.Position));
+            var target = NearestAlivePlayer(zombie.Position);
             if (target is null) return;
             var direction = SafeDirection(target.Position - zombie.Position, true);
             zombie.Position += direction * zombie.Speed * dt;
-            foreach (var player in _players.Where(p => p.IsAlive))
+            for (players.First(); !players.IsDone(); players.Next())
             {
+                var player = players.CurrentItem();
+                if (!player.IsAlive) continue;
                 if (Vector2.Distance(player.Position, zombie.Position) > player.Radius + zombie.Radius || player.HurtCooldown > 0) continue;
                 player.Health = Math.Max(0, player.Health - zombie.Attack.Damage);
                 if (!player.IsAlive) player.ActionVersion++;
@@ -261,37 +301,20 @@ public sealed partial class GameSession : IGameSubject
 
     private void UpdatePickups(float dt)
     {
+        var players = _team.CreateIterator();
         foreach (var pickup in _pickups)
         {
             pickup.Lifetime -= dt;
-            foreach (var player in _players.Where(p => p.IsAlive))
+            for (players.First(); !players.IsDone(); players.Next())
             {
+                var player = players.CurrentItem();
                 if (Vector2.Distance(player.Position, pickup.Position) > player.Radius + pickup.Radius) continue;
-                if (pickup.Kind == PickupKind.Health)
-                {
-                    if (player.Health == 100) continue;
-                    player.Health = Math.Min(100, player.Health + 35);
-                }
-                else
-                {
-                    player.ReloadRemaining = 0;
-                    player.Weapon = WeaponKind.Shotgun;
-                    player.WeaponTime = 15;
-                    player.ShotgunAmmo = player.ShotgunGear.MagazineSize;
-                }
-                player.ActionVersion++;
+                if (!PickupEffects[pickup.Kind].Collect(player)) continue;
                 pickup.Lifetime = 0;
                 Notify(new("PickupCollected", player.Id, (int)pickup.Kind));
                 break;
             }
         }
         _pickups.RemoveAll(p => p.Lifetime <= 0);
-    }
-
-    private static void UpgradeWeapons(Player player)
-    {
-        player.ActionVersion++;
-        player.PistolGear = new MagazineSizeBonus(new FireRateBonus(new DamageBonus(player.PistolGear, 5), 0.95f), 1);
-        player.ShotgunGear = new MagazineSizeBonus(new FireRateBonus(new DamageBonus(player.ShotgunGear, 3), 0.95f), 1);
     }
 }

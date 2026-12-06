@@ -1,0 +1,87 @@
+@startuml
+!include pattern-style.puml.inc
+title Iterator — traversing the player team (lecture 8, slide 32)
+
+interface "IAggregate<out T>" as IAggregate <<pattern>> <<Aggregate>> {
+  +CreateIterator() : IIterator<T>
+}
+interface "IIterator<out T>" as IIterator <<pattern>> <<Iterator>> {
+  +First() : void
+  +Next() : void
+  +IsDone() : bool
+  +CurrentItem() : T
+}
+class Team <<pattern>> <<ConcreteAggregate>> <<sealed>> {
+  -readonly _children : List<ITeamComponent>
+  +ChildCount : int { get; computed }
+  +GetChild(int index) : ITeamComponent
+  +CreateIterator() : IIterator<Player>
+}
+note left of Team
+  CreateIterator():
+  return new TeamIterator(this);
+end note
+class TeamIterator <<pattern>> <<ConcreteIterator>> <<sealed>> {
+  -readonly _team : Team
+  {field} -readonly _path : Stack<(ITeamComponent Node, int NextChild)>
+  -_current : Player?
+  +TeamIterator(Team team)
+  +First() : void
+  +Next() : void
+  +IsDone() : bool
+  +CurrentItem() : Player
+  -Advance() : void
+}
+note right of TeamIterator
+  Depth-first walk over the Composite tree.
+  First(): restart at the root team.
+  IsDone(): no current player left.
+  Only Player leaves are returned,
+  in insertion order.
+end note
+
+IAggregate <|.. Team : IAggregate<Player>
+IIterator <|.. TeamIterator : IIterator<Player>
+Team ..> TeamIterator : <<create>> CreateIterator()
+TeamIterator "0..*" --> "1" Team : _team
+
+interface ITeamComponent {
+  +ChildCount : int { get; } = 0
+  +GetChild(int index) : ITeamComponent
+}
+class Player <<sealed>> {
+  +Id : int { get; }
+  +IsAlive : bool { get; computed }
+  +Position : Vector2 { get; internal set; }
+}
+class GameSession <<Client>> <<sealed>> {
+  -_team : Team
+  +Update(float dt, IReadOnlyDictionary<int, PlayerInput> inputs) : void
+  -FindPlayer(int playerId) : Player?
+  -NearestAlivePlayer(Vector2 position) : Player?
+  -UpdateZombies(float dt) : void
+  -UpdatePickups(float dt) : void
+}
+note left of GameSession
+  External iterator in every player loop:
+  var players = _team.CreateIterator();
+  for (players.First(); !players.IsDone(); players.Next())
+  {
+      var player = players.CurrentItem();
+      ...
+  }
+end note
+
+ITeamComponent <|.. Team
+ITeamComponent <|.. Player
+TeamIterator "0..*" --> "0..*" ITeamComponent : _path (traversal stack)
+TeamIterator "0..*" --> "0..1" Player : _current
+GameSession "0..1" *-- "1" Team : _team
+GameSession ..> IIterator : First / Next / IsDone / CurrentItem
+
+legend bottom
+  Orange headers: pattern participants with their GoF role (stereotype).
+  Team is both the ConcreteAggregate here and the Composite in 15-composite.
+  Connected classes show only the members the pattern uses; the full model is in 01-current-classes.
+endlegend
+@enduml

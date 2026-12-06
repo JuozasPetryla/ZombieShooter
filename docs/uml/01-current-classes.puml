@@ -214,6 +214,8 @@ package "ZombieShooter.Core" {
     {field} -readonly _random : Random
     {field} -readonly _mode : IGameMode
     {field} -readonly _players : List<Player>
+    {field} -_team : Team
+    {field} -{static} readonly PickupEffects : IReadOnlyDictionary<PickupKind, PickupEffect>
     {field} -readonly _zombies : List<Zombie>
     {field} -readonly _bullets : List<Bullet>
     {field} -readonly _pickups : List<Pickup>
@@ -241,6 +243,9 @@ package "ZombieShooter.Core" {
     {method} +DiscardPendingCommands() : void
     {method} +UndoLast(int playerId) : bool
     {method} +Update(float dt, IReadOnlyDictionary<int, PlayerInput> inputs) : void
+    {method} -AddPlayer(Player player) : void
+    {method} -FindPlayer(int playerId) : Player?
+    {method} -NearestAlivePlayer(Vector2 position) : Player?
     {method} -{static} SafeDirection(Vector2 value, bool normalize) : Vector2
     {method} -{static} Clamp(Vector2 position, float radius) : Vector2
     {method} -Fire(Player player) : void
@@ -248,16 +253,22 @@ package "ZombieShooter.Core" {
     {method} -UpdateZombies(float dt) : void
     {method} -UpdateBullets(float dt) : void
     {method} -UpdatePickups(float dt) : void
-    {method} -{static} UpgradeWeapons(Player player) : void
     {field} -_lastRemoteEvent : long
     {method} +CaptureSnapshot(SequencedEvent[]? events = null, int connectedPlayers = 0) : SessionSnapshot
     {method} +ApplySnapshot(SessionSnapshot snapshot) : void
+  }
+  class "HealthPickupEffect" as ZombieShooter_Core_HealthPickupEffect <<sealed>> {
+    {method} #override CanCollect(Player player) : bool
+    {method} #override Apply(Player player) : void
   }
   class "HordeMode" as ZombieShooter_Core_HordeMode <<sealed>> {
     {field} +IntermissionSeconds : float { get; computed }
     {method} +EnemyCount(int wave, int playerCount) : int
     {method} +SpawnInterval(int wave) : float
     {method} +ChooseZombie(int wave, Random random) : ZombieKind
+  }
+  interface "IAggregate<out T>" as ZombieShooter_Core_IAggregate {
+    {method} +CreateIterator() : IIterator<T>
   }
   interface "IGameMode" as ZombieShooter_Core_IGameMode {
     {field} +IntermissionSeconds : float { get; }
@@ -273,11 +284,26 @@ package "ZombieShooter.Core" {
     {method} +Detach(IGameObserver observer) : void
     {method} +Notify(GameEvent message) : void
   }
+  interface "IIterator<out T>" as ZombieShooter_Core_IIterator {
+    {method} +First() : void
+    {method} +Next() : void
+    {method} +IsDone() : bool
+    {method} +CurrentItem() : T
+  }
   interface "INotificationOutput" as ZombieShooter_Core_INotificationOutput {
     {method} +Write(string text) : void
   }
   interface "IPrototype<T>" as ZombieShooter_Core_IPrototype {
     {method} +Clone() : T
+  }
+  interface "ITeamComponent" as ZombieShooter_Core_ITeamComponent {
+    {field} +IsAlive : bool { get; }
+    {method} +UpgradeWeapons() : void
+    {method} +Revive(Vector2 position) : void
+    {field} +ChildCount : int { get; computed }
+    {method} +Add(ITeamComponent item) : void
+    {method} +Remove(ITeamComponent item) : void
+    {method} +GetChild(int index) : ITeamComponent
   }
   interface "IWeapon" as ZombieShooter_Core_IWeapon {
     {field} +Kind : WeaponKind { get; }
@@ -320,6 +346,12 @@ package "ZombieShooter.Core" {
     {field} +Kind : PickupKind { get; }
     {field} +Lifetime : float { get; internal set; }
   }
+  abstract class "PickupEffect" as ZombieShooter_Core_PickupEffect {
+    {method} +Collect(Player player) : bool
+    {method} #{abstract} Apply(Player player) : void
+    {method} #virtual CanCollect(Player player) : bool
+    {method} #virtual InterruptsReload() : bool
+  }
   enum "PickupKind" as ZombieShooter_Core_PickupKind {
     Health
     Shotgun
@@ -337,6 +369,7 @@ package "ZombieShooter.Core" {
   }
   class "Player" as ZombieShooter_Core_Player <<sealed>> {
     {method} +Player(int id, Vector2 position) <<primary constructor>>
+    {field} -position : Vector2 <<captured parameter>>
     {field} +Health : int { get; internal set; }
     {field} +IsAlive : bool { get; computed }
     {field} +Aim : Vector2 { get; internal set; }
@@ -354,6 +387,8 @@ package "ZombieShooter.Core" {
     {field} ~ActionVersion : long
     {field} ~FireCooldown : float
     {field} ~HurtCooldown : float
+    {method} -ITeamComponent.UpgradeWeapons() : void
+    {method} -ITeamComponent.Revive(Vector2 position) : void
   }
   class "PlayerInput" as ZombieShooter_Core_PlayerInput <<record struct, readonly>> {
     {method} +PlayerInput(Vector2 Move, Vector2 Aim, bool Fire) <<primary constructor>>
@@ -411,10 +446,37 @@ package "ZombieShooter.Core" {
     Active
     GameOver
   }
+  class "ShotgunPickupEffect" as ZombieShooter_Core_ShotgunPickupEffect <<sealed>> {
+    {method} #override InterruptsReload() : bool
+    {method} #override Apply(Player player) : void
+  }
   class "StandardZombieFactory" as ZombieShooter_Core_StandardZombieFactory <<sealed>> {
     {method} +CreateWalker(int id, Vector2 position, ZombieArchetype archetype) : WalkerZombie
     {method} +CreateRunner(int id, Vector2 position, ZombieArchetype archetype) : RunnerZombie
     {method} +CreateBrute(int id, Vector2 position, ZombieArchetype archetype) : BruteZombie
+  }
+  class "Team" as ZombieShooter_Core_Team <<sealed>> {
+    {field} -readonly _children : List<ITeamComponent>
+    {field} +ChildCount : int { get; computed }
+    {field} +IsAlive : bool { get; computed }
+    {method} +UpgradeWeapons() : void
+    {method} +Revive(Vector2 position) : void
+    {method} +Add(ITeamComponent item) : void
+    {method} +Remove(ITeamComponent item) : void
+    {method} +GetChild(int index) : ITeamComponent
+    {method} +CreateIterator() : IIterator<Player>
+    {method} -Contains(ITeamComponent item) : bool
+  }
+  class "TeamIterator" as ZombieShooter_Core_TeamIterator <<sealed>> {
+    {field} -readonly _team : Team
+    {field} -readonly _path : Stack<(ITeamComponent Node, int NextChild)>
+    {field} -_current : Player?
+    {method} +TeamIterator(Team team)
+    {method} +First() : void
+    {method} +Next() : void
+    {method} +IsDone() : bool
+    {method} +CurrentItem() : Player
+    {method} -Advance() : void
   }
   class "Walker" as ZombieShooter_Core_Walker <<sealed>> {
     {method} +Walker(int id, Vector2 position, ZombieArchetype archetype) <<primary constructor>>
@@ -723,6 +785,22 @@ ZombieShooter_Core_StandardZombieFactory ..> ZombieShooter_Core_Brute : creates
 ZombieShooter_Core_ArmoredZombieFactory ..> ZombieShooter_Core_ArmoredWalker : creates
 ZombieShooter_Core_ArmoredZombieFactory ..> ZombieShooter_Core_ArmoredRunner : creates
 ZombieShooter_Core_ArmoredZombieFactory ..> ZombieShooter_Core_ArmoredBrute : creates
+ZombieShooter_Core_GameSession "0..*" --> "2" ZombieShooter_Core_PickupEffect : PickupEffects (shared)
+ZombieShooter_Core_GameSession "0..1" *-- "1" ZombieShooter_Core_Team : _team (Composite client)
+ZombieShooter_Core_Team "0..1" o-- "0..*" ZombieShooter_Core_ITeamComponent : children
+ZombieShooter_Core_Team ..> ZombieShooter_Core_TeamIterator : CreateIterator()
+ZombieShooter_Core_TeamIterator "0..*" --> "1" ZombieShooter_Core_Team : _team
+ZombieShooter_Core_GameSession ..> ZombieShooter_Core_ITeamComponent : IsAlive / UpgradeWeapons / Revive
+ZombieShooter_Core_GameSession ..> ZombieShooter_Core_IIterator : First / Next / IsDone / CurrentItem
+ZombieShooter_Core_TeamIterator "0..*" --> "0..*" ZombieShooter_Core_ITeamComponent : _path (traversal stack)
+ZombieShooter_Core_TeamIterator "0..*" --> "0..1" ZombieShooter_Core_Player : _current
+' Notes are declared inside the package so both Graphviz and Smetana place them beside their classes.
+package "ZombieShooter.Core" {
+  note "<<final>> template method\nCollect() is non-virtual:\nif (!IsAlive || !CanCollect(p)) return false\nif (InterruptsReload()) cancel reload\nApply(p)   // primitive operation\nActionVersion++" as TemplateMethodNote
+  ZombieShooter_Core_PickupEffect .. TemplateMethodNote
+  note "CreateIterator():\nreturn new TeamIterator(this)" as CreateIteratorNote
+  CreateIteratorNote .. ZombieShooter_Core_Team
+}
 
 External_Game <|-- ZombieShooter_ZombieShooterGame
 External_IAsyncDisposable <|.. ZombieShooter_Core_Networking_GameServer
@@ -739,6 +817,7 @@ ZombieShooter_Core_Entity <|-- ZombieShooter_Core_Player
 ZombieShooter_Core_Entity <|-- ZombieShooter_Core_Zombie
 ZombieShooter_Core_GameNotification <|-- ZombieShooter_Core_PickupNotification
 ZombieShooter_Core_GameNotification <|-- ZombieShooter_Core_WaveNotification
+ZombieShooter_Core_IAggregate <|.. ZombieShooter_Core_Team : IAggregate<Player>
 ZombieShooter_Core_IGameMode <|.. ZombieShooter_Core_BruteMode
 ZombieShooter_Core_IGameMode <|.. ZombieShooter_Core_HordeMode
 ZombieShooter_Core_IGameMode <|.. ZombieShooter_Core_NormalMode
@@ -746,14 +825,19 @@ ZombieShooter_Core_IGameObserver <|.. ZombieShooter_Core_GameFacade
 ZombieShooter_Core_IGameObserver <|.. ZombieShooter_Core_Networking_GameServer
 ZombieShooter_Core_IGameObserver <|.. ZombieShooter_ZombieShooterGame
 ZombieShooter_Core_IGameSubject <|.. ZombieShooter_Core_GameSession
+ZombieShooter_Core_IIterator <|.. ZombieShooter_Core_TeamIterator : IIterator<Player>
 ZombieShooter_Core_INotificationOutput <|.. ZombieShooter_Core_Networking_GameServer
 ZombieShooter_Core_INotificationOutput <|.. ZombieShooter_ZombieShooterGame
 ZombieShooter_Core_IPrototype <|.. ZombieShooter_Core_AttackProfile : IPrototype<AttackProfile>
 ZombieShooter_Core_IPrototype <|.. ZombieShooter_Core_ZombieArchetype : IPrototype<ZombieArchetype>
+ZombieShooter_Core_ITeamComponent <|.. ZombieShooter_Core_Player
+ZombieShooter_Core_ITeamComponent <|.. ZombieShooter_Core_Team
 ZombieShooter_Core_IWeapon <|.. ZombieShooter_Core_Weapon
 ZombieShooter_Core_IWeapon <|.. ZombieShooter_Core_WeaponDecorator
 ZombieShooter_Core_IZombieFamilyFactory <|.. ZombieShooter_Core_ArmoredZombieFactory
 ZombieShooter_Core_IZombieFamilyFactory <|.. ZombieShooter_Core_StandardZombieFactory
+ZombieShooter_Core_PickupEffect <|-- ZombieShooter_Core_HealthPickupEffect
+ZombieShooter_Core_PickupEffect <|-- ZombieShooter_Core_ShotgunPickupEffect
 ZombieShooter_Core_RunnerZombie <|-- ZombieShooter_Core_ArmoredRunner
 ZombieShooter_Core_RunnerZombie <|-- ZombieShooter_Core_Runner
 ZombieShooter_Core_WalkerZombie <|-- ZombieShooter_Core_ArmoredWalker

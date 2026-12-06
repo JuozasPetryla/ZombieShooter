@@ -181,7 +181,7 @@ output.AppendLine("}");
 var relations = Path.Combine(root, "docs/uml/class-relationships.puml.inc");
 var explicitLinks = File.Exists(relations) ? File.ReadAllText(relations) : "";
 output.AppendLine(explicitLinks);
-var explicitPairs = Regex.Matches(explicitLinks, @"(?m)^(\w+) (?:""[^""]+"" )?(?:-->|\.\.>|\*--) (?:""[^""]+"" )?(\w+)")
+var explicitPairs = Regex.Matches(explicitLinks, @"(?m)^(\w+) (?:""[^""]+"" )?(?:-->|\.\.>|\*--|o--) (?:""[^""]+"" )?(\w+)")
     .Select(m => m.Groups[1].Value + " " + m.Groups[2].Value).ToHashSet();
 foreach (var edge in edges)
 {

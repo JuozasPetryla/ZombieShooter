@@ -1,0 +1,100 @@
+@startuml
+!include pattern-style.puml.inc
+title Composite — player and team handled uniformly (lecture 9, slides 14 and 20)
+
+class GameSession <<pattern>> <<Client>> <<sealed>> {
+  -_team : Team
+  -AddPlayer(Player player) : void
+  +Update(float dt, IReadOnlyDictionary<int, PlayerInput> inputs) : void
+}
+note left of GameSession
+  In Update:
+  game over: if (!_team.IsAlive)
+  wave cleared: _team.UpgradeWeapons();
+                _team.Revive(arena centre);
+end note
+
+interface ITeamComponent <<pattern>> <<Component>> {
+  +IsAlive : bool { get; }
+  +UpgradeWeapons() : void
+  +Revive(Vector2 position) : void
+  +ChildCount : int { get; } = 0
+  +Add(ITeamComponent item) : void
+  +Remove(ITeamComponent item) : void
+  +GetChild(int index) : ITeamComponent
+}
+note right of ITeamComponent
+  Transparent variant (slide 20):
+  Add / Remove / GetChild / ChildCount have
+  default implementations in the interface
+  (<<default>>, as GroupedUnit on slide 26);
+  on a leaf they throw NotSupportedException.
+end note
+
+class Player <<pattern>> <<Leaf>> <<sealed>> {
+  +IsAlive : bool { get; computed }
+  -ITeamComponent.UpgradeWeapons() : void
+  -ITeamComponent.Revive(Vector2 position) : void
+}
+note bottom of Player
+  UpgradeWeapons: if alive, wrap PistolGear and
+  ShotgunGear in Damage, FireRate, MagazineSize bonuses.
+  Revive: if dead, Health = 50, move, HurtCooldown = 2.
+end note
+
+class Team <<pattern>> <<Composite>> <<sealed>> {
+  -readonly _children : List<ITeamComponent>
+  +ChildCount : int { get; computed }
+  +IsAlive : bool { get; computed }
+  +UpgradeWeapons() : void
+  +Revive(Vector2 position) : void
+  +Add(ITeamComponent item) : void
+  +Remove(ITeamComponent item) : void
+  +GetChild(int index) : ITeamComponent
+  +CreateIterator() : IIterator<Player>
+  -Contains(ITeamComponent item) : bool
+}
+note bottom of Team
+  IsAlive: any child alive.
+  UpgradeWeapons / Revive: forward to every child.
+  Add rejects null and cycles.
+end note
+
+GameSession "0..1" *-- "1" Team : _team
+GameSession ..> ITeamComponent : IsAlive / UpgradeWeapons / Revive
+ITeamComponent <|.. Player
+ITeamComponent <|.. Team
+Team "0..1" o-- "0..*" ITeamComponent : children
+
+abstract class Entity {
+  +Id : int { get; }
+  +Position : Vector2 { get; internal set; }
+  +Radius : float { get; }
+}
+interface IWeapon
+class WeaponDecorator
+class DamageBonus <<sealed>>
+class FireRateBonus <<sealed>>
+class MagazineSizeBonus <<sealed>>
+interface "IAggregate<out T>" as IAggregate {
+  +CreateIterator() : IIterator<T>
+}
+
+Entity <|-- Player
+Player "0..*" --> "2" IWeapon : PistolGear / ShotgunGear
+Player ..> DamageBonus : <<create>> UpgradeWeapons
+Player ..> FireRateBonus : <<create>> UpgradeWeapons
+Player ..> MagazineSizeBonus : <<create>> UpgradeWeapons
+IWeapon <|.. WeaponDecorator
+WeaponDecorator <|-- DamageBonus
+WeaponDecorator <|-- FireRateBonus
+WeaponDecorator <|-- MagazineSizeBonus
+IAggregate <|.. Team : IAggregate<Player>
+
+legend bottom
+  Orange headers: pattern participants with their GoF role (stereotype).
+  Component is an interface because Player already inherits Entity (single inheritance in C#).
+  Weapon classes are shown by name only (Decorator pattern); see 01-current-classes.
+  Team also realizes IAggregate for the Iterator pattern (14-iterator).
+endlegend
+@enduml

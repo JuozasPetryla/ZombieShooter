@@ -52,6 +52,22 @@ struktūrą ir šiam variantui netaikomas.
   accessor apribojimai, kurių diagramoje dalis nepažymėta. `FireCooldown` nėra
   `Pellets` perrašymas, nors prie jo diagramoje likusi tokia anotacija.
 
-Bridge, Strategy, Builder, Prototype, Factory Method, Facade ir Singleton
-pagrindinės struktūros paliktos. Generuojama PlantUML diagrama rodo visą faktinį
+## Template Method, Iterator ir Composite (8–9 paskaitos)
+
+- Template Method: `PickupEffect` atitinka AbstractClass. `<<final>>` C# kalboje
+  išreiškiamas ne `virtual` metodu `Collect`; diagramoje tai parodyta pastaba
+  šalia klasės. Abstraktus `Apply` yra primityvi operacija, `CanCollect` ir
+  `InterruptsReload` – hook operacijos, grąžinančios `bool`.
+- Iterator: `IAggregate<T>.CreateIterator()` ir `IIterator<T>` su `First`, `Next`,
+  `IsDone`, `CurrentItem`, kaip GoF struktūroje. `Team` → `TeamIterator`
+  punktyrinė priklausomybė („return new TeamIterator(this)“), `TeamIterator` →
+  `Team` asociacija. Sąsajos generinės, nes elementų tipas nurodomas tipo parametru.
+- Composite: `ITeamComponent` yra sąsaja, nes `Player` jau paveldi `Entity`
+  (C# vienas paveldėjimas). Numatytosios sąsajos realizacijos atitinka skaidrėse
+  minimą komponento numatytąjį elgesį (`<<default>>`). `Team` → `ITeamComponent`
+  agregacija (`children`), klientas `GameSession`.
+- Flyweight netaikytas.
+
+Bridge, Strategy, Builder, Prototype, Factory Method, Facade, Singleton,
+Template Method, Iterator ir Composite pagrindinės struktūros paliktos. Generuojama PlantUML diagrama rodo visą faktinį
 kodą, įskaitant šiuos papildymus; ji nėra rankinio paveikslėlio kopija.

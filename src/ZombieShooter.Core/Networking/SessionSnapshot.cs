@@ -38,8 +38,9 @@ public sealed partial class GameSession
         _remainingSpawns = snapshot.RemainingSpawns;
         IntermissionRemaining = snapshot.Intermission;
         _players.Clear();
+        _team = new Team();
         foreach (var p in snapshot.Players)
-            _players.Add(new Player(p.Id, new(p.X, p.Y)) { Aim = new(p.AimX, p.AimY), Health = p.Health,
+            AddPlayer(new Player(p.Id, new(p.X, p.Y)) { Aim = new(p.AimX, p.AimY), Health = p.Health,
                 Weapon = p.Weapon, WeaponTime = p.WeaponTime, PistolAmmo = p.PistolAmmo,
                 ShotgunAmmo = p.ShotgunAmmo, ReloadRemaining = p.ReloadRemaining,
                 PistolGear = p.Pistol.ToWeapon(), ShotgunGear = p.Shotgun.ToWeapon() });

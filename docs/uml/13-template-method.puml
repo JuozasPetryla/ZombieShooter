@@ -1,0 +1,88 @@
+@startuml
+!include pattern-style.puml.inc
+title Template Method — pickup collection (lecture 8, slide 11)
+
+abstract class PickupEffect <<pattern>> <<AbstractClass>> {
+  +Collect(Player player) : bool
+  #{abstract} Apply(Player player) : void
+  #virtual CanCollect(Player player) : bool
+  #virtual InterruptsReload() : bool
+}
+note right of PickupEffect
+  <<final>> templateMethod — Collect() is not virtual:
+  if (!player.IsAlive || !CanCollect(player)) return false;  // hook
+  if (InterruptsReload()) player.ReloadRemaining = 0;      // hook
+  Apply(player);                                         // primitive operation
+  player.ActionVersion++;                                // invariant step
+  return true;
+end note
+
+class HealthPickupEffect <<pattern>> <<ConcreteClass>> <<sealed>> {
+  #override CanCollect(Player player) : bool
+  #override Apply(Player player) : void
+}
+note bottom of HealthPickupEffect
+  CanCollect: player.Health < 100
+  Apply: Health = min(100, Health + 35)
+end note
+
+class ShotgunPickupEffect <<pattern>> <<ConcreteClass>> <<sealed>> {
+  #override InterruptsReload() : bool
+  #override Apply(Player player) : void
+}
+note bottom of ShotgunPickupEffect
+  InterruptsReload: true
+  Apply: Weapon = Shotgun, WeaponTime = 15,
+  ShotgunAmmo = ShotgunGear.MagazineSize
+end note
+
+PickupEffect <|-- HealthPickupEffect
+PickupEffect <|-- ShotgunPickupEffect
+
+class GameSession <<Client>> <<sealed>> {
+  -{static} readonly PickupEffects : IReadOnlyDictionary<PickupKind, PickupEffect>
+  -readonly _pickups : List<Pickup>
+  -_team : Team
+  -UpdatePickups(float dt) : void
+}
+note left of GameSession
+  UpdatePickups: for each pickup and each
+  overlapping player (via TeamIterator):
+  if (PickupEffects[pickup.Kind].Collect(player))
+    consume pickup, Notify("PickupCollected")
+end note
+
+class Pickup <<sealed>> {
+  +Kind : PickupKind { get; }
+  +Lifetime : float { get; internal set; }
+}
+enum PickupKind {
+  Health
+  Shotgun
+}
+class Player <<sealed>> {
+  +Health : int { get; internal set; }
+  +IsAlive : bool { get; computed }
+  +Weapon : WeaponKind { get; internal set; }
+  +WeaponTime : float { get; internal set; }
+  +ShotgunGear : IWeapon { get; internal set; }
+  +ShotgunAmmo : int { get; internal set; }
+  +ReloadRemaining : float { get; internal set; }
+  ~ActionVersion : long
+}
+interface IWeapon {
+  +MagazineSize : int { get; }
+}
+
+GameSession "0..*" --> "2" PickupEffect : PickupEffects (one shared effect per kind)
+GameSession "1" *-- "0..*" Pickup : _pickups
+GameSession ..> PickupKind : selects effect by
+Pickup --> PickupKind : Kind
+PickupEffect ..> Player : Collect / Apply / hooks change
+Player "0..*" --> "1" IWeapon : ShotgunGear
+
+legend bottom
+  Orange headers: pattern participants with their GoF role (stereotype).
+  Connected classes show only the members the pattern uses; the full model is in 01-current-classes.
+endlegend
+@enduml

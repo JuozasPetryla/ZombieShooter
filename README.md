@@ -91,6 +91,29 @@ The three bonuses wrap `IWeapon`; operations delegate through every layer.
 additional overloads carry effective stats through the chain so no bonus is lost.
 Player retains ammo and timers. Commands receive the session in `Execute(session)`
 and `Undo(session)`; undo is restricted to the session of successful execution.
+
+`PickupEffect` follows the Template Method structure (lecture 8, slide 11):
+the non-virtual (`<<final>>`) `Collect(player)` fixes the sequence alive check →
+`CanCollect` hook → optional reload interruption (`InterruptsReload` hook) →
+abstract `Apply` step → action-version bump. `HealthPickupEffect` and
+`ShotgunPickupEffect` override only the varying steps; the session keeps one
+shared effect per `PickupKind`.
+
+`ITeamComponent`, `Player` and `Team` follow the Composite structure (lecture 9,
+slide 14) with the transparent variant: the component declares `Add`, `Remove`,
+`GetChild` and `ChildCount` with leaf defaults (C# default interface methods), so
+`Player` implements only the operations `IsAlive`, `UpgradeWeapons` and `Revive`.
+`Team` stores children and forwards each operation; `GameSession` is the client
+and runs wave-end upgrades, revivals and the game-over check on one team.
+
+`IAggregate<T>`, `IIterator<T>`, `Team` and `TeamIterator` follow the Iterator
+structure (lecture 8, slide 32): `Team.CreateIterator()` returns
+`new TeamIterator(this)`, and the iterator exposes `First`, `Next`, `IsDone` and
+`CurrentItem` while walking the composite tree depth-first. `GameSession` uses
+this external iterator for every player traversal (ticks, targeting, damage,
+pickups, lookups) instead of reading the player list directly. Flyweight is not
+applied.
+
 [Diagram alignment notes](docs/DIAGRAM_ALIGNMENT.md) describe necessary corrections
 to the supplied full diagram and the retained runtime details.
 
@@ -99,6 +122,12 @@ to the supplied full diagram and the retained runtime details.
 [Use cases](docs/uml/00-use-cases.puml) ·
 [Observer sequence (PlantUML)](docs/uml/02-observer-sequence.puml) ·
 [Prototype experiment](docs/PROTOTYPE_REPORT.md)
+
+Per-pattern views show each pattern with its GoF roles and the classes it connects to:
+[Template Method](docs/uml/13-template-method.svg) ([PlantUML](docs/uml/13-template-method.puml)) ·
+[Iterator](docs/uml/14-iterator.svg) ([PlantUML](docs/uml/14-iterator.puml)) ·
+[Composite](docs/uml/15-composite.svg) ([PlantUML](docs/uml/15-composite.puml)).
+They are maintained by hand and share `docs/uml/pattern-style.puml.inc`.
 
 The class diagram includes all source-declared types under `src/`, with fields,
 properties, events, constructors, and methods at every visibility level. Records,
@@ -128,6 +157,8 @@ python3 tools/render-uml.py
 ```
 
 For a standalone PlantUML jar, use `python3 tools/render-uml.py --jar /path/to/plantuml.jar`.
+Without Graphviz, add `--smetana` to use PlantUML's built-in layout engine. Render a
+per-pattern view by passing its source, e.g. `python3 tools/render-uml.py docs/uml/14-iterator.puml`.
 The renderer adds a solid white SVG canvas so text and arrows remain readable in
 dark image viewers.
 

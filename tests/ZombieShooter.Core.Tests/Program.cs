@@ -521,7 +521,64 @@ if (GC.TryStartNoGCRegion(16 * 1024 * 1024))
     finally { GC.EndNoGCRegion(); }
 }
 else throw new Exception("Could not suspend GC for address demonstration.");
+// Template Method: Collect() keeps the sequence; subclasses vary Apply and the hooks.
+var healer = new Player(900, Vector2.Zero);
+PickupEffect healthEffect = new HealthPickupEffect();
+PickupEffect shotgunEffect = new ShotgunPickupEffect();
+Check(!healthEffect.Collect(healer) && healer.ActionVersion == 0, "Template hook skips health pickup at full health");
+healer.Health = 80;
+Check(healthEffect.Collect(healer) && healer.Health == 100 && healer.ActionVersion == 1, "Template applies health step and invariant version step");
+healer.ReloadRemaining = 1;
+Check(shotgunEffect.Collect(healer) && !healer.IsReloading && healer.Weapon == WeaponKind.Shotgun &&
+    healer.WeaponTime == 15 && healer.ShotgunAmmo == healer.ShotgunGear.MagazineSize, "Template hook interrupts reload for shotgun pickup");
+healer.Health = 0;
+Check(!shotgunEffect.Collect(healer), "Template rejects pickups for dead players");
+
+// Composite + Iterator: a nested team is traversed and controlled like a single player.
+var alpha = new Player(901, Vector2.Zero);
+var bravo = new Player(902, Vector2.Zero);
+var charlie = new Player(903, Vector2.Zero);
+var squad = new Team();
+squad.Add(bravo);
+squad.Add(charlie);
+var root = new Team();
+root.Add(alpha);
+root.Add(squad);
+root.Add(new Team());
+var order = new List<int>();
+var iterator = root.CreateIterator();
+for (iterator.First(); !iterator.IsDone(); iterator.Next()) order.Add(iterator.CurrentItem().Id);
+Check(order.SequenceEqual([901, 902, 903]), "Iterator walks nested composite leaves depth-first");
+Check(iterator.IsDone() && Throws(() => iterator.CurrentItem()) && Throws(iterator.Next), "Finished iterator rejects CurrentItem and Next");
+iterator.First();
+Check(!iterator.IsDone() && iterator.CurrentItem() == alpha, "First restarts the iteration");
+Check(new Team().CreateIterator().IsDone(), "Empty aggregate iterator is done immediately");
+alpha.Health = 0;
+bravo.Health = 0;
+Check(root.IsAlive && squad.IsAlive, "Composite is alive while any leaf is alive");
+root.UpgradeWeapons();
+Check(alpha.PistolGear is Weapon && charlie.PistolGear.Damage == 40 && charlie.ShotgunGear.MagazineSize == 7,
+    "Composite forwards upgrades only to surviving leaves");
+root.Revive(new Vector2(10, 20));
+Check(alpha.Health == 50 && bravo.Health == 50 && charlie.Health == 100 && alpha.Position == new Vector2(10, 20),
+    "Composite revives fallen leaves only");
+charlie.Health = 0;
+alpha.Health = bravo.Health = 0;
+Check(!root.IsAlive, "Composite is dead when every leaf is dead");
+ITeamComponent leaf = alpha;
+Check(Throws(() => leaf.Add(bravo)) && Throws(() => leaf.Remove(bravo)) && Throws(() => leaf.GetChild(0)) && leaf.ChildCount == 0,
+    "Leaf uses component defaults for child management");
+Check(Throws(() => squad.Add(root)) && Throws(() => root.Add(root)), "Composite rejects cycles");
+squad.Remove(charlie);
+Check(squad.ChildCount == 1 && squad.GetChild(0) == bravo, "Composite removes children");
+
 Console.WriteLine($"{passed} checks passed.");
+
+static bool Throws(Action action)
+{
+    try { action(); return false; }
+    catch (Exception) { return true; }
+}
 
 sealed class TestMode(ZombieKind kind = ZombieKind.Walker) : IGameMode
 {

@@ -79,6 +79,9 @@ gali atlikti kelių šablonų vaidmenis; dalyviai skaičiuojami kiekvienam šabl
 | Adapter | Target → IPlayerInputSource; Adapter → KeyboardMouseAdapter, ControllerAdapter; Adaptee → KeyboardMouseDevice, ControllerDevice (object adapter) | 2 adapteriai; vienas Read sujungia 3 įrenginio operacijas |
 | Facade | Facade → GameFacade; posistemės → InputBuffer, CommandDispatcher, GameSession | 3 posistemės; desktop ir serveris – 2 klientai |
 | Bridge | Abstraction → GameNotification; RefinedAbstraction → WaveNotification, PickupNotification; Implementor → INotificationOutput; ConcreteImplementor → ZombieShooterGame, GameServer | 2 abstrakcijos ir 2 realizacijos |
+| Template Method | AbstractClass → PickupEffect (`<<final>>` `Collect()` = templateMethod; abstract `Apply()` = primitiveOperation; `CanCollect()`, `InterruptsReload()` : bool = hook operacijos); ConcreteClass → HealthPickupEffect, ShotgunPickupEffect | 2 konkrečios klasės; seka nekeičiama, perrašomi tik žingsniai ir hook'ai (8 paskaitos 11 skaidrė) |
+| Iterator | Aggregate → IAggregate&lt;T&gt; (`CreateIterator()`); ConcreteAggregate → Team (`return new TeamIterator(this)`); Iterator → IIterator&lt;T&gt; (`First()`, `Next()`, `IsDone()`, `CurrentItem()`); ConcreteIterator → TeamIterator; Client → GameSession | Išorinis iteratorius pereina Composite medį gylyn; visi sesijos žaidėjų perėjimai (8 paskaitos 32 skaidrė) |
+| Composite | Component → ITeamComponent (`IsAlive`, `UpgradeWeapons()`, `Revive()` = Operation; `Add`, `Remove`, `GetChild`, `ChildCount` su numatytosiomis realizacijomis); Leaf → Player; Composite → Team (`children`); Client → GameSession | Skaidrumo (transparency) variantas; komanda gali turėti pakomandžių (9 paskaitos 14 ir 20 skaidrės) |
 
 `EntityFactory` sukuria `ZombieBuilder` ir perduoda jį `ZombieDirector`. Builder žino,
 KAIP pagaminti dalį, o Director – KOKIA TVARKA kviesti žingsnius (`Reset()` → `OfKind`
@@ -113,6 +116,29 @@ bendrus `WeaponStats`, kad visų dekoratorių priedai pasiektų konkretų ginkl�
 `GameSession.Fire` koordinuoja šūvį ir siunčia įvykį. `IGameSubject.Notify`
 realizuojamas eksplicitiškai ir kviečia privatų sesijos `Notify`.
 
+Template Method taikomas daiktų paėmimui. `PickupEffect.Collect(player)` nėra
+`virtual`, todėl C# kalboje atitinka `<<final>>`: patikrina, ar žaidėjas gyvas,
+kviečia hook'ą `CanCollect` (gydymas atmetamas esant 100 HP), hook'ą
+`InterruptsReload` (shotgun nutraukia perkrovimą), abstraktų žingsnį `Apply` ir
+galiausiai padidina `ActionVersion`, kad būtų panaikintas atšaukimas.
+`GameSession` laiko po vieną bendrą efektą kiekvienai `PickupKind` reikšmei.
+
+Composite sujungia žaidėjus: `Player` yra Leaf, `Team` – Composite, abu realizuoja
+`ITeamComponent`. Pasirinktas skaidrumo variantas: `Add`, `Remove`, `GetChild` ir
+`ChildCount` deklaruoti komponente su numatytosiomis realizacijomis, todėl lapui
+jų perrašyti nereikia, o kvietimas lapui meta `NotSupportedException`. Bangos
+pabaigoje sesija kviečia `_team.UpgradeWeapons()` ir `_team.Revive(centras)`,
+o žaidimo pabaigą nustato `!_team.IsAlive` – vienodai vienam žaidėjui ar visai komandai.
+`Team` neleidžia ciklų (komandos savyje).
+
+Iterator perima perėjimo atsakomybę: `Team` kartu yra ConcreteAggregate, jo
+`CreateIterator()` grąžina `new TeamIterator(this)`. `TeamIterator` saugo nuorodą į
+komandą ir dėklą, eina Composite medžiu gylyn ir grąžina tik `Player` lapus
+įterpimo tvarka. Sesija naudoja išorinį ciklą
+`for (it.First(); !it.IsDone(); it.Next())` laikmačiams, judėjimui, taikinio
+paieškai, kontaktinei žalai, daiktams ir žaidėjo paieškai pagal ID. Viešas
+`Players` sąrašas paliktas snapshot'ams, HUD ir indeksavimui. Flyweight netaikomas.
+
 [Pilnos diagramos atitikimo pastabos](DIAGRAM_ALIGNMENT.md) išvardija tipų pataisas
 ir veikimui paliktus papildymus.
 
@@ -135,6 +161,10 @@ tipai rodomi be narių. SVG skirtas peržiūrėti didinant mastelį; generavimo 
 pateiktos README. Rodyklės rodo paveldėjimą, sąsajų realizavimą, kompoziciją,
 saugomų objektų ryšius ir pasirinktus šablonų ryšius. Vien parametrų, grąžinamų tipų
 ir enum savybių priklausomybės rodyklėmis nekartojamos: tipai lieka narių parašuose.
+Atskiros šablonų diagramos rodo GoF vaidmenis (stereotipais) ir susijusias klases:
+[Template Method](uml/13-template-method.svg), [Iterator](uml/14-iterator.svg),
+[Composite](uml/15-composite.svg) (`.puml` šaltiniai tame pačiame kataloge).
+Susijusiose klasėse parodyti tik šablono naudojami nariai; pilnas modelis – klasių diagramoje.
 Use Case `include` reiškia, kad F2/F3 visada pradeda naują sesiją.
 
 Observer bangos pabaigos eiga (įvykis sinchroninis):
@@ -178,7 +208,8 @@ klientas naudoja sekos numerį, kad Observer įvykiai nesikartotų.
 
 ## 5. Patikra ir demonstracija
 
-[Headless testų komanda](../README.md#run) tikrina kovą, bangas, co-op, šablonus,
+[Headless testų komanda](../README.md#run) tikrina kovą, bangas, co-op, šablonus
+(įskaitant Template Method hook'us, Composite operacijas ir Iterator perėjimą),
 undo ir tikrą TCP ryšį: du klientai, judėjimas, šaudymas, perkrovimas, atšaukimas,
 atsijungimas, vietos perėmimas ir neteisingas veiksmas.
 [Prototype ataskaita](PROTOTYPE_REPORT.md) aprašo deep / shallow eksperimentą.
