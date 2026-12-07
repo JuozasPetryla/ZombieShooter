@@ -450,6 +450,22 @@ await using (var server = new GameServer(0))
             catch (IOException) { rejected = true; }
             Check(rejected, "Third connection is rejected");
         }
+        c2.Queue(NetworkAction.Shotgun);
+        await Until(() => c2.Latest.Snapshot.Events.Any(e => e.Event.EntityId == c2.PlayerId &&
+            ConsoleInterpreter.Describe(e.Event) == "SHOTGUN UNAVAILABLE / ENTER WEAPON SHOTGUN TO GET ONE"),
+            "Online player receives the server's actual weapon refusal");
+        c2.Queue(NetworkAction.GrantShotgun);
+        c2.Queue(NetworkAction.ToggleGodMode);
+        await Until(() => c1.Latest.Snapshot.Players.Any(p => p.Id == c2.PlayerId && p.GodMode &&
+            p.HasPermanentShotgun && p.Weapon == WeaponKind.Shotgun && p.ShotgunAmmo == p.Shotgun.MagazineSize),
+            "Server grants shotgun and god mode to the issuing player's slot");
+        var cheatReplica = new GameSession();
+        cheatReplica.ApplySnapshot(c1.Latest.Snapshot);
+        Check(cheatReplica.Players.Single(p => p.Id == c2.PlayerId).GodMode &&
+            cheatReplica.Players.Single(p => p.Id == c2.PlayerId).HasPermanentShotgun &&
+            !cheatReplica.Players.Single(p => p.Id == c1.PlayerId).GodMode &&
+            !cheatReplica.Players.Single(p => p.Id == c1.PlayerId).HasShotgun,
+            "Rendering replicas preserve each player's console effects independently");
         float initial = c1.Latest.Snapshot.Players[0].X;
         c1.SetInput(new(Vector2.UnitX, Vector2.UnitX, true));
         await Until(() => c2.Latest.Snapshot.Players[0].X > initial + 10, "Remote client observes authoritative movement");
@@ -572,6 +588,78 @@ Check(Throws(() => squad.Add(root)) && Throws(() => root.Add(root)), "Composite 
 squad.Remove(charlie);
 Check(squad.ChildCount == 1 && squad.GetChild(0) == bravo, "Composite removes children");
 
+var consoleGame = new GameFacade(players: 2);
+var consolePlayer = consoleGame.Session.Players[1];
+var consoleEvents = new List<GameEvent>();
+consoleGame.Session.Attach(new RecordingObserver(consoleEvents));
+consolePlayer.PistolAmmo = 3;
+consolePlayer.WeaponTime = 10;
+consolePlayer.Weapon = WeaponKind.Shotgun;
+Check(ConsoleInterpreter.Execute(" WEAPON pistol  Then reload ", consolePlayer.Id, consoleGame.Queue) == string.Empty,
+    "Console parses a case-insensitive sequence for the supplied player");
+consoleGame.Tick(dt);
+Check(consolePlayer.Weapon == WeaponKind.Pistol && consolePlayer.IsReloading && !consoleGame.Session.Players[0].IsReloading,
+    "Interpreted commands run in order on the selected player through the normal tick");
+ConsoleInterpreter.Execute("undo then weapon shotgun", consolePlayer.Id, consoleGame.Queue);
+consoleGame.Tick(dt);
+Check(!consolePlayer.IsReloading && consolePlayer.Weapon == WeaponKind.Shotgun, "Console undo and shotgun selection reach the dispatcher");
+Check(consoleEvents.Select(ConsoleInterpreter.Describe).SequenceEqual(
+    ["PISTOL EQUIPPED", "RELOAD STARTED", "LAST ACTION UNDONE", "SHOTGUN GRANTED / FULL MAGAZINE"]),
+    "Console receives the actual outcomes of both compound commands in execution order");
+consoleEvents.Clear();
+int firstPlayerId = consoleGame.Session.Players[0].Id;
+ConsoleInterpreter.Execute("reload then weapon pistol then weapon shotgun then undo", firstPlayerId, consoleGame.Queue);
+consoleGame.Tick(dt);
+Check(consoleEvents.All(e => e.EntityId == firstPlayerId) && consoleEvents.Select(ConsoleInterpreter.Describe).SequenceEqual(
+    ["RELOAD / MAGAZINE ALREADY FULL", "PISTOL ALREADY EQUIPPED", "SHOTGUN GRANTED / FULL MAGAZINE", "UNDO / NO REVERSIBLE ACTION"]),
+    "Console reports shotgun grant and other action outcomes for the correct player");
+foreach (var invalid in new[] { "", "reload then", "reload then weapon rifle", "god", "god mode then god mod", "undo reload", "then reload", new string('a', 97) })
+    ConsoleInterpreter.Execute(invalid, consolePlayer.Id, _ => throw new Exception($"Invalid console input queued an action: {invalid}"));
+int submissions = 0;
+Check(ConsoleInterpreter.Execute("reload then undo then reload", consolePlayer.Id, _ => ++submissions < 2)
+    == "SUBMITTED 1 / COMMAND QUEUE UNAVAILABLE" && submissions == 2, "Console reports partial acceptance and stops at the refused action");
+
+var contactGame = new GameSession(2, mode: new TestMode());
+contactGame.Update(dt, empty);
+var attacker = contactGame.Zombies.Single();
+attacker.Position = contactGame.Players[0].Position;
+foreach (var target in contactGame.Players) target.Position = attacker.Position;
+contactGame.Update(dt, empty);
+contactGame.Update(dt, empty);
+Check(contactGame.Players.All(p => p.Health == 100 - attacker.Attack.Damage),
+    "Mediated contact damages each overlapping player once during the hurt cooldown");
+
+var cheats = new GameSession(2, mode: new TestMode());
+var protectedPlayer = cheats.Players[0];
+var vulnerablePlayer = cheats.Players[1];
+protectedPlayer.Health = 45;
+protectedPlayer.PistolAmmo = 1;
+protectedPlayer.ShotgunAmmo = 0;
+ConsoleInterpreter.Execute("reload then weapon shotgun then GOD MODE", protectedPlayer.Id, cheats.EnqueueCommand);
+cheats.Update(dt, empty);
+Check(protectedPlayer.Weapon == WeaponKind.Shotgun && protectedPlayer.HasPermanentShotgun &&
+    protectedPlayer.Ammo == protectedPlayer.ShotgunGear.MagazineSize && !protectedPlayer.IsReloading,
+    "Console grants a loaded shotgun without a pickup and cancels an active reload");
+var contact = cheats.Zombies.Single();
+contact.Position = vulnerablePlayer.Position = protectedPlayer.Position;
+cheats.Update(dt, empty);
+Check(protectedPlayer.GodMode && protectedPlayer.Health == 45 && vulnerablePlayer.Health == 100 - contact.Attack.Damage,
+    "God mode blocks contact damage only for the protected player");
+ConsoleInterpreter.Execute("god mode", protectedPlayer.Id, cheats.EnqueueCommand);
+cheats.Update(dt, empty);
+Check(!protectedPlayer.GodMode && protectedPlayer.Health == 45 - contact.Attack.Damage,
+    "Repeating god mode restores normal damage");
+var loadout = new GameSession(mode: new TestMode(intermissionSeconds: 30));
+var owner = loadout.Players[0];
+ConsoleInterpreter.Execute("weapon shotgun then weapon pistol", owner.Id, loadout.EnqueueCommand);
+loadout.Update(dt, empty);
+for (int i = 0; i < 160; i++) loadout.Update(0.1f, empty);
+Check(owner.Weapon == WeaponKind.Pistol && loadout.TrySelectWeapon(owner.Id, WeaponKind.Shotgun),
+    "Console-granted shotgun can be re-equipped after the normal pickup duration");
+loadout.Update(dt, new Dictionary<int, PlayerInput> { [owner.Id] = new(Vector2.Zero, Vector2.UnitX, true) });
+Check(owner.Weapon == WeaponKind.Shotgun && loadout.Bullets.Count == owner.ShotgunGear.Pellets &&
+    owner.ShotgunAmmo == owner.ShotgunGear.MagazineSize - 1, "Granted shotgun fires normally");
+
 Console.WriteLine($"{passed} checks passed.");
 
 static bool Throws(Action action)
@@ -580,9 +668,9 @@ static bool Throws(Action action)
     catch (Exception) { return true; }
 }
 
-sealed class TestMode(ZombieKind kind = ZombieKind.Walker) : IGameMode
+sealed class TestMode(ZombieKind kind = ZombieKind.Walker, float intermissionSeconds = 0) : IGameMode
 {
-    public float IntermissionSeconds => 0;
+    public float IntermissionSeconds => intermissionSeconds;
     public int EnemyCount(int wave, int playerCount) => 1;
     public float SpawnInterval(int wave) => 1;
     public ZombieKind ChooseZombie(int wave, Random random) => kind;

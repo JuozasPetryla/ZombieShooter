@@ -4,7 +4,7 @@ namespace ZombieShooter.Core;
 
 public sealed record PlayerSnapshot(int Id, float X, float Y, float AimX, float AimY, int Health,
     WeaponKind Weapon, float WeaponTime, int PistolAmmo, int ShotgunAmmo, float ReloadRemaining,
-    WeaponStats Pistol, WeaponStats Shotgun);
+    WeaponStats Pistol, WeaponStats Shotgun, bool GodMode = false, bool HasPermanentShotgun = false);
 public sealed record ZombieSnapshot(int Id, float X, float Y, ZombieKind Kind, int Health, float Speed,
     float Radius, int Damage, float Cooldown, int Reward);
 public sealed record BulletSnapshot(int Id, float X, float Y, float Vx, float Vy, int OwnerId, int Damage);
@@ -21,7 +21,7 @@ public sealed partial class GameSession
         State, Wave, Score, _remainingSpawns, IntermissionRemaining,
         _players.Select(p => new PlayerSnapshot(p.Id, p.Position.X, p.Position.Y, p.Aim.X, p.Aim.Y,
             p.Health, p.Weapon, p.WeaponTime, p.PistolAmmo, p.ShotgunAmmo, p.ReloadRemaining,
-            WeaponStats.From(p.PistolGear), WeaponStats.From(p.ShotgunGear))).ToArray(),
+            WeaponStats.From(p.PistolGear), WeaponStats.From(p.ShotgunGear), p.GodMode, p.HasPermanentShotgun)).ToArray(),
         _zombies.Select(z => new ZombieSnapshot(z.Id, z.Position.X, z.Position.Y, z.Kind, z.Health,
             z.Speed, z.Radius, z.Attack.Damage, z.Attack.Cooldown, z.XpReward)).ToArray(),
         _bullets.Select(b => new BulletSnapshot(b.Id, b.Position.X, b.Position.Y, b.Velocity.X,
@@ -41,6 +41,7 @@ public sealed partial class GameSession
         _team = new Team();
         foreach (var p in snapshot.Players)
             AddPlayer(new Player(p.Id, new(p.X, p.Y)) { Aim = new(p.AimX, p.AimY), Health = p.Health,
+                GodMode = p.GodMode, HasPermanentShotgun = p.HasPermanentShotgun,
                 Weapon = p.Weapon, WeaponTime = p.WeaponTime, PistolAmmo = p.PistolAmmo,
                 ShotgunAmmo = p.ShotgunAmmo, ReloadRemaining = p.ReloadRemaining,
                 PistolGear = p.Pistol.ToWeapon(), ShotgunGear = p.Shotgun.ToWeapon() });

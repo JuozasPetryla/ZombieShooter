@@ -44,7 +44,24 @@ client takes the vacant slot. Restart the server and clients for a new match.
 | Pause / restart | P / R | Shared |
 | Solo / co-op | F2 | Starts a new local session |
 | Mode | F3 | Normal → Horde → Brute; starts a new session |
+| Command console | F1 to open or close | Shared |
 | Exit | Escape | Shared |
+
+The F1 console shows the outcome of each action. Press Enter to submit or Escape
+to close. Commands target local P1 or your own online player.
+
+| Command | Effect |
+|---|---|
+| `reload` | Starts refilling the equipped weapon if its magazine is below capacity. The HUD shows the reload timer. |
+| `weapon pistol` | Equips the pistol. You start with it equipped. |
+| `weapon shotgun` | Grants and equips a shotgun with a full magazine for the rest of the match. Repeating the command refills it. |
+| `god mode` | Toggles damage immunity for your player. The HUD shows `HP INF` while active. Enter it again to resume taking damage. |
+| `undo` | Reverses your last successful reload start or weapon switch while it is still reversible. Firing or finishing the reload invalidates undo. |
+
+Try `weapon shotgun then god mode` in a fresh match. The console reports
+`SHOTGUN GRANTED / FULL MAGAZINE` followed by `GOD MODE ON / INFINITE HEALTH`. Actions run in order on the
+next simulation tick. If local play is paused, close the console and press P
+to resume.
 
 P, R, F2 and F3 apply only to local games. In network play the server chooses the
 mode. Losing focus pauses local play and clears outgoing network input.
@@ -127,9 +144,16 @@ Per-pattern views show each pattern with its GoF roles and the classes it connec
 [Template Method](docs/uml/13-template-method.svg) ([PlantUML](docs/uml/13-template-method.puml)) ·
 [Iterator](docs/uml/14-iterator.svg) ([PlantUML](docs/uml/14-iterator.puml)) ·
 [Composite](docs/uml/15-composite.svg) ([PlantUML](docs/uml/15-composite.puml)).
-They are maintained by hand and share `docs/uml/pattern-style.puml.inc`.
 
-The class diagram includes all source-declared types under `src/`, with fields,
+The following diagrams cover lectures 10 and 11.
+
+- [Chain of Responsibility](docs/uml/16-chain-of-responsibility.svg) ([PlantUML](docs/uml/16-chain-of-responsibility.puml))
+- [Interpreter](docs/uml/17-interpreter.svg) ([PlantUML](docs/uml/17-interpreter.puml))
+- [Mediator](docs/uml/18-mediator.svg) ([PlantUML](docs/uml/18-mediator.puml))
+
+The per-pattern views are maintained by hand and share `docs/uml/pattern-style.puml.inc`.
+
+The main class diagram covers the project through lecture 9, with fields,
 properties, events, constructors, and methods at every visibility level. Records,
 enums, transport types, and drawing helpers are included. Inherited members are
 shown on their base types; partial classes are merged. C# types, parameter defaults,

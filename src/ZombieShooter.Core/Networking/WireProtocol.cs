@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace ZombieShooter.Core.Networking;
 
-public enum NetworkAction { Reload, Pistol, Shotgun, Undo }
+public enum NetworkAction { Reload, Pistol, Shotgun, Undo, GrantShotgun, ToggleGodMode }
 public sealed record ClientFrame(float MoveX, float MoveY, float AimX, float AimY, bool Fire, NetworkAction[] Actions);
 public sealed record ServerFrame(int PlayerId, SessionSnapshot Snapshot);
 

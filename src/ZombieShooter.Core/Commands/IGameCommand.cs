@@ -36,7 +36,7 @@ public abstract class PlayerCommand(int playerId) : IGameCommand
         if (!_executed || !ReferenceEquals(_receiver, session)) return false;
         var player = session.Players.FirstOrDefault(p => p.Id == PlayerId);
         if (player is null || !player.IsAlive || session.State == SessionState.GameOver ||
-            player.ActionVersion != _version || (_weapon == WeaponKind.Shotgun && player.WeaponTime <= 0)) return false;
+            player.ActionVersion != _version || (_weapon == WeaponKind.Shotgun && !player.HasShotgun)) return false;
         player.Weapon = _weapon;
         player.ReloadRemaining = _reload;
         player.ActionVersion++;
@@ -57,5 +57,19 @@ public sealed class UndoCommand(int playerId) : IGameCommand
 {
     public int PlayerId { get; } = playerId;
     public bool Execute(GameSession session) => session.UndoLast(PlayerId);
+    public bool Undo(GameSession session) => false;
+}
+
+public sealed class GrantShotgunCommand(int playerId) : IGameCommand
+{
+    public int PlayerId { get; } = playerId;
+    public bool Execute(GameSession session) => session.GrantShotgun(PlayerId);
+    public bool Undo(GameSession session) => false;
+}
+
+public sealed class ToggleGodModeCommand(int playerId) : IGameCommand
+{
+    public int PlayerId { get; } = playerId;
+    public bool Execute(GameSession session) => session.ToggleGodMode(PlayerId);
     public bool Undo(GameSession session) => false;
 }

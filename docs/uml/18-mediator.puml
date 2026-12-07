@@ -1,0 +1,37 @@
+@startuml
+!include pattern-style.puml.inc
+title Mediator — combat within one game session
+interface ICombatMediator <<pattern>> <<Mediator>> {
+  +PursuitDirection(zombie : Zombie) : Vector2
+  +ResolveContact(zombie : Zombie) : void
+  +ResolveShot(bullet : Bullet, start : Vector2) : void
+}
+class GameSession <<pattern>> <<ConcreteMediator>> {
+  -_team : Team
+  -readonly _zombies : List<Zombie>
+  -readonly _bullets : List<Bullet>
+  -ICombatMediator.PursuitDirection(zombie : Zombie) : Vector2
+  -ICombatMediator.ResolveContact(zombie : Zombie) : void
+  -ICombatMediator.ResolveShot(bullet : Bullet, start : Vector2) : void
+}
+class Zombie <<pattern>> <<Colleague>> {
+  ~Advance(dt : float, combat : ICombatMediator) : void
+  ~TakeHit(damage : int) : bool
+}
+class Bullet <<pattern>> <<Colleague>> {
+  ~Advance(dt : float, combat : ICombatMediator) : void
+}
+class Player <<pattern>> <<Colleague>> {
+  ~TakeHit(attack : AttackProfile) : bool
+}
+ICombatMediator <|.. GameSession
+Bullet ..> ICombatMediator : reports shot path
+Zombie ..> ICombatMediator : requests pursuit and contact
+GameSession --> "*" Zombie : selects first hit along path
+GameSession --> "*" Player : selects target and delivers contact damage
+GameSession --> "*" Bullet : advances and expires
+legend bottom
+  A bullet reports its movement. The session finds the first living zombie hit and applies damage.
+  A zombie asks for pursuit and reports contact. The session routes its attack to players in reach.
+endlegend
+@enduml

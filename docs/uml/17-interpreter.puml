@@ -1,0 +1,88 @@
+@startuml
+!include pattern-style.puml.inc
+title Interpreter — the in-game command console
+
+class ZombieShooterGame <<Client>> {
+  -SubmitConsoleLine() : void
+  -Queue(command : IGameCommand) : bool
+}
+class ConsoleInterpreter <<Parser>> <<static>> {
+  +{static} const MaxLength : int = 96
+  +{static} const Usage : string
+  +{static} Execute(line : string, playerId : int, queue : Func<IGameCommand, bool>) : string
+  -{static} ReadAction(words : string[], ref index : int) : IConsoleExpression?
+  +{static} Describe(message : GameEvent) : string?
+}
+class ConsoleContext <<pattern>> <<Context>> {
+  -queue : Func<IGameCommand, bool>
+  +PlayerId : int { get; }
+  +Queued : int { get; private set; }
+  +ConsoleContext(playerId : int, queue : Func<IGameCommand, bool>)
+  +Submit(command : IGameCommand) : bool
+}
+interface IConsoleExpression <<pattern>> <<AbstractExpression>> {
+  +Interpret(context : ConsoleContext) : bool
+}
+class ReloadExpression <<pattern>> <<TerminalExpression>> {
+  +ReloadExpression()
+  +Interpret(context : ConsoleContext) : bool
+}
+class WeaponExpression <<pattern>> <<TerminalExpression>> {
+  -kind : WeaponKind
+  +WeaponExpression(kind : WeaponKind)
+  +Interpret(context : ConsoleContext) : bool
+}
+class GodModeExpression <<pattern>> <<TerminalExpression>> {
+  +GodModeExpression()
+  +Interpret(context : ConsoleContext) : bool
+}
+class UndoExpression <<pattern>> <<TerminalExpression>> {
+  +UndoExpression()
+  +Interpret(context : ConsoleContext) : bool
+}
+class ThenExpression <<pattern>> <<NonterminalExpression>> {
+  -first : IConsoleExpression
+  -next : IConsoleExpression
+  +ThenExpression(first : IConsoleExpression, next : IConsoleExpression)
+  +Interpret(context : ConsoleContext) : bool
+}
+
+interface IGameCommand {
+  +PlayerId : int { get; }
+  +Execute(session : GameSession) : bool
+  +Undo(session : GameSession) : bool
+}
+
+class GrantShotgunCommand <<ConcreteCommand>> {
+  +PlayerId : int { get; }
+  +GrantShotgunCommand(playerId : int)
+  +Execute(session : GameSession) : bool
+  +Undo(session : GameSession) : bool
+}
+
+class ToggleGodModeCommand <<ConcreteCommand>> {
+  +PlayerId : int { get; }
+  +ToggleGodModeCommand(playerId : int)
+  +Execute(session : GameSession) : bool
+  +Undo(session : GameSession) : bool
+}
+
+ZombieShooterGame ..> ConsoleInterpreter : submits text
+ConsoleInterpreter ..> IConsoleExpression : parses and interprets
+ConsoleInterpreter ..> ConsoleContext : creates
+IConsoleExpression ..> ConsoleContext
+IConsoleExpression <|.. ReloadExpression
+IConsoleExpression <|.. WeaponExpression
+IConsoleExpression <|.. GodModeExpression
+IConsoleExpression <|.. UndoExpression
+IConsoleExpression <|.. ThenExpression
+ThenExpression *-- "2" IConsoleExpression : first and next
+WeaponExpression ..> GrantShotgunCommand : creates for shotgun
+GodModeExpression ..> ToggleGodModeCommand : creates
+GrantShotgunCommand ..|> IGameCommand
+ToggleGodModeCommand ..|> IGameCommand
+legend bottom
+  weapon shotgun then god mode
+  ThenExpression interprets WeaponExpression first, then GodModeExpression if queueing succeeded.
+endlegend
+@enduml

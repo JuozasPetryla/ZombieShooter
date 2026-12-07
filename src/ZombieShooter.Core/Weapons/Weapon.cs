@@ -6,6 +6,8 @@ namespace ZombieShooter.Core;
 public class Weapon(WeaponKind kind, int damage, float fireCooldown, int pellets,
     int magazineSize, float reloadTime) : IWeapon
 {
+    private static readonly FireCheck FireChecks = new AliveCheck(new CooldownCheck(new ReloadCheck(new AmmoCheck())));
+
     public WeaponKind Kind { get; } = kind;
     public int Damage { get; } = damage;
     public float FireCooldown { get; } = fireCooldown;
@@ -20,8 +22,7 @@ public class Weapon(WeaponKind kind, int damage, float fireCooldown, int pellets
 
     public bool Shoot(Player player, EntityFactory factory, ICollection<Bullet> bullets, WeaponStats? stats)
     {
-        if ((stats is null && !ReferenceEquals(player.Gear, this)) || !player.IsAlive || player.FireCooldown > 0 ||
-            player.IsReloading || player.Ammo <= 0) return false;
+        if ((stats is null && !ReferenceEquals(player.Gear, this)) || !FireChecks.Allows(player)) return false;
         stats ??= WeaponStats.From(this);
         player.ActionVersion++;
         if (stats.Kind == WeaponKind.Shotgun) player.ShotgunAmmo--;

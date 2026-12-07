@@ -33,7 +33,7 @@ public sealed class ShotgunPickupEffect : PickupEffect
     protected override void Apply(Player player)
     {
         player.Weapon = WeaponKind.Shotgun;
-        player.WeaponTime = 15;
+        player.WeaponTime = player.HasPermanentShotgun ? 0 : 15;
         player.ShotgunAmmo = player.ShotgunGear.MagazineSize;
     }
 }

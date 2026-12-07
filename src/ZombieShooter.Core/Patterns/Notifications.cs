@@ -19,5 +19,5 @@ public sealed class WaveNotification(INotificationOutput output) : GameNotificat
 public sealed class PickupNotification(INotificationOutput output) : GameNotification(output)
 {
     public override void Show(GameEvent message) => Output.Write(message.Value == (int)PickupKind.Health
-        ? "HEALTH +35" : "SHOTGUN 15 SECONDS");
+        ? "HEALTH +35" : "SHOTGUN EQUIPPED");
 }

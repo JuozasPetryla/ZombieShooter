@@ -72,12 +72,24 @@ public sealed partial class GameSession : IGameSubject
     /// <summary>Queue an intent for the next positive-duration tick, in arrival order.</summary>
     public bool EnqueueCommand(IGameCommand command) => Commands.Queue(command);
 
+    internal bool RefuseAction(string reason, int playerId, int value = 0)
+    {
+        Notify(new(reason, playerId, value));
+        return false;
+    }
+
     // Receiver operations are also validated when commands are executed directly.
     public bool TryReload(int playerId)
     {
         var player = FindPlayer(playerId);
-        if (State == SessionState.GameOver || player is null) return false;
-        if (!player.Gear.Reload(player)) return false;
+        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+            return RefuseAction("PlayerUnavailable", playerId);
+        if (!player.Gear.Reload(player))
+        {
+            string reason = player.IsReloading ? "AlreadyReloading"
+                : player.Ammo >= player.MagazineSize ? "MagazineFull" : "ReloadUnavailable";
+            return RefuseAction(reason, playerId);
+        }
         Notify(new("ReloadStarted", player.Id));
         return true;
     }
@@ -85,9 +97,12 @@ public sealed partial class GameSession : IGameSubject
     public bool TrySelectWeapon(int playerId, WeaponKind weapon)
     {
         var player = FindPlayer(playerId);
-        if (State == SessionState.GameOver || player is null || !player.IsAlive ||
-            !Enum.IsDefined(weapon) || player.Weapon == weapon ||
-            (weapon == WeaponKind.Shotgun && player.WeaponTime <= 0)) return false;
+        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+            return RefuseAction("PlayerUnavailable", playerId);
+        if (!Enum.IsDefined(weapon)) return RefuseAction("UnknownWeapon", playerId);
+        if (player.Weapon == weapon) return RefuseAction("AlreadyEquipped", playerId, (int)weapon);
+        if (weapon == WeaponKind.Shotgun && !player.HasShotgun)
+            return RefuseAction("ShotgunUnavailable", playerId);
         player.ReloadRemaining = 0;
         player.Weapon = weapon;
         player.ActionVersion++;
@@ -95,11 +110,32 @@ public sealed partial class GameSession : IGameSubject
         return true;
     }
 
+    internal bool GrantShotgun(int playerId)
+    {
+        var player = FindPlayer(playerId);
+        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+            return RefuseAction("PlayerUnavailable", playerId);
+        player.HasPermanentShotgun = true;
+        PickupEffects[PickupKind.Shotgun].Collect(player);
+        Notify(new("ShotgunGranted", playerId));
+        return true;
+    }
+
+    internal bool ToggleGodMode(int playerId)
+    {
+        var player = FindPlayer(playerId);
+        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+            return RefuseAction("PlayerUnavailable", playerId);
+        player.GodMode = !player.GodMode;
+        Notify(new("GodModeChanged", playerId, player.GodMode ? 1 : 0));
+        return true;
+    }
+
     public void DiscardPendingCommands() => Commands.Clear();
 
     public bool UndoLast(int playerId)
     {
-        if (!Commands.UndoLast(playerId)) return false;
+        if (!Commands.UndoLast(playerId)) return RefuseAction("NothingToUndo", playerId);
         Notify(new("ActionUndone", playerId));
         return true;
     }
@@ -117,7 +153,7 @@ public sealed partial class GameSession : IGameSubject
             player.FireCooldown -= dt;
             player.HurtCooldown -= dt;
             player.WeaponTime = Math.Max(0, player.WeaponTime - dt);
-            if (player.WeaponTime == 0 && player.Weapon == WeaponKind.Shotgun)
+            if (!player.HasShotgun && player.Weapon == WeaponKind.Shotgun)
             {
                 player.ActionVersion++;
                 player.Weapon = WeaponKind.Pistol;
@@ -242,59 +278,12 @@ public sealed partial class GameSession : IGameSubject
 
     private void UpdateZombies(float dt)
     {
-        var players = _team.CreateIterator();
-        foreach (var zombie in _zombies)
-        {
-            var target = NearestAlivePlayer(zombie.Position);
-            if (target is null) return;
-            var direction = SafeDirection(target.Position - zombie.Position, true);
-            zombie.Position += direction * zombie.Speed * dt;
-            for (players.First(); !players.IsDone(); players.Next())
-            {
-                var player = players.CurrentItem();
-                if (!player.IsAlive) continue;
-                if (Vector2.Distance(player.Position, zombie.Position) > player.Radius + zombie.Radius || player.HurtCooldown > 0) continue;
-                player.Health = Math.Max(0, player.Health - zombie.Attack.Damage);
-                if (!player.IsAlive) player.ActionVersion++;
-                player.HurtCooldown = zombie.Attack.Cooldown;
-                Notify(new("PlayerHurt", player.Id, player.Health));
-            }
-        }
+        foreach (var zombie in _zombies) zombie.Advance(dt, this);
     }
 
     private void UpdateBullets(float dt)
     {
-        foreach (var bullet in _bullets)
-        {
-            var start = bullet.Position;
-            var end = start + bullet.Velocity * dt;
-            Zombie? hit = null;
-            float nearest = float.PositiveInfinity;
-            foreach (var zombie in _zombies.Where(z => z.Health > 0))
-            {
-                // Segment/circle intersection prevents fast bullets passing through enemies.
-                var delta = end - start;
-                var offset = start - zombie.Position;
-                float a = delta.LengthSquared();
-                float b = 2 * Vector2.Dot(offset, delta);
-                float c = offset.LengthSquared() - MathF.Pow(zombie.Radius + bullet.Radius, 2);
-                float discriminant = b * b - 4 * a * c;
-                if (discriminant < 0) continue;
-                float t = c <= 0 ? 0 : (-b - MathF.Sqrt(discriminant)) / (2 * a);
-                if (t >= 0 && t <= 1 && t < nearest) { nearest = t; hit = zombie; }
-            }
-            bullet.Position = end;
-            bullet.Lifetime -= dt;
-            if (hit is null) continue;
-            bullet.Lifetime = 0;
-            hit.Health -= bullet.Damage;
-            if (hit.Health > 0) continue;
-            Score += hit.XpReward;
-            Notify(new("ZombieKilled", hit.Id, bullet.OwnerId));
-            if (_random.NextSingle() < 0.22f)
-                _pickups.Add(_factory.CreatePickup(Clamp(hit.Position, 12),
-                    _random.Next(2) == 0 ? PickupKind.Health : PickupKind.Shotgun));
-        }
+        foreach (var bullet in _bullets) bullet.Advance(dt, this);
         _bullets.RemoveAll(b => b.Lifetime <= 0 || b.Position.X < -50 || b.Position.X > Width + 50 || b.Position.Y < 0 || b.Position.Y > Height + 50);
         _zombies.RemoveAll(z => z.Health <= 0);
     }

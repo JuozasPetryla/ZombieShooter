@@ -24,6 +24,9 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
     private KeyboardState _previous;
     private GamePadState _previousPad;
     private bool _paused;
+    private bool _consoleOpen;
+    private string _consoleLine = "";
+    private readonly Queue<string> _consoleHistory = new();
     private int _playerCount = 1;
     private string _notice = "SURVIVE THE HORDE";
     private float _noticeTime = 3;
@@ -40,6 +43,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             PreferredBackBufferHeight = 720,
             SynchronizeWithVerticalRetrace = true
         };
+        Window.TextInput += OnConsoleText;
         Window.Title = "Zombie Shooter - Survival";
         IsMouseVisible = true;
         IsFixedTimeStep = true;
@@ -58,26 +62,61 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
         if (_network is not null) _session.ApplySnapshot(_network.Latest.Snapshot);
         _session.Attach(this);
         _paused = false;
+        _consoleHistory.Clear();
         _notice = _playerCount == 2 ? "LOCAL CO-OP" : "SURVIVE THE HORDE";
         _noticeTime = 3;
     }
 
     public void OnGameEvent(GameEvent message)
     {
+        if (message.EntityId == (_network?.PlayerId ?? _session.Players[0].Id) &&
+            ConsoleInterpreter.Describe(message) is string result)
+            WriteConsole(result);
+
         if (message.Name is "WaveStarted" or "WaveCleared" or "WeaponsUpgraded") _waveNotice.Show(message);
         else if (message.Name == "PickupCollected") _pickupNotice.Show(message);
         else if (message.Name == "ActionUndone") { _notice = "ACTION UNDONE"; _noticeTime = 2; }
     }
 
-    private void Queue(IGameCommand command)
+    private const int ConsoleHistoryLines = 12;
+
+    private void WriteConsole(string text)
     {
-        if (_network is null) { _facade.Queue(command); return; }
-        _network.Queue(command switch
+        if (_consoleHistory.Count == ConsoleHistoryLines) _consoleHistory.Dequeue();
+        _consoleHistory.Enqueue(text);
+    }
+
+    private void SubmitConsoleLine()
+    {
+        string line = _consoleLine.Trim();
+        _consoleLine = "";
+        WriteConsole("/ " + line);
+        if (_session.State == SessionState.GameOver) { WriteConsole("GAME OVER"); return; }
+        if (_network?.Error is string error) { WriteConsole(error); return; }
+        int playerId = _network?.PlayerId ?? _session.Players[0].Id;
+        string status = ConsoleInterpreter.Execute(line, playerId, Queue);
+        if (status.Length > 0) WriteConsole(status);
+        else if (_paused) WriteConsole("PAUSED / CLOSE CONSOLE AND PRESS P TO RUN");
+    }
+
+    private void OnConsoleText(object? sender, TextInputEventArgs input)
+    {
+        if (_consoleOpen && IsActive && !char.IsControl(input.Character) && _consoleLine.Length < ConsoleInterpreter.MaxLength)
+            _consoleLine += input.Character;
+    }
+
+    private bool Queue(IGameCommand command)
+    {
+        if (_network is null) return _facade.Queue(command);
+        return _network.Queue(command switch
         {
             ReloadCommand => NetworkAction.Reload,
             SelectWeaponCommand { Weapon: WeaponKind.Pistol } => NetworkAction.Pistol,
             SelectWeaponCommand => NetworkAction.Shotgun,
-            _ => NetworkAction.Undo
+            GrantShotgunCommand => NetworkAction.GrantShotgun,
+            ToggleGodModeCommand => NetworkAction.ToggleGodMode,
+            UndoCommand => NetworkAction.Undo,
+            _ => throw new ArgumentException("Unsupported network command.", nameof(command))
         });
     }
 
@@ -97,22 +136,43 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             pad.IsButtonDown(button) && _previousPad.IsButtonUp(button);
         bool Pressed(Keys key) => keys.IsKeyDown(key) && _previous.IsKeyUp(key);
 
-        if (Pressed(Keys.Escape)) Exit();
-        if (_network is null && Pressed(Keys.F2)) {
-            _playerCount = _playerCount == 1 ? 2 : 1;
-            Restart();
-        } else if (_network is null && Pressed(Keys.F3)) {
-            _preset = (GamePreset)(((int)_preset + 1) % Enum.GetValues<GamePreset>().Length);
-            Restart();
-        } else if (_network is null && Pressed(Keys.R)) Restart();
+        bool consoleInput = _consoleOpen || (IsActive && Pressed(Keys.F1));
+        if (consoleInput)
+        {
+            if (IsActive && (Pressed(Keys.F1) || Pressed(Keys.Escape)))
+            {
+                _consoleOpen = !_consoleOpen;
+                _consoleLine = "";
+            }
+            else if (IsActive && Pressed(Keys.Back) && _consoleLine.Length > 0)
+                _consoleLine = _consoleLine[..^1];
+            else if (IsActive && Pressed(Keys.Enter))
+                SubmitConsoleLine();
 
-        if (_network is null && Pressed(Keys.P)) _paused = !_paused;
+            if (_network is null)
+                foreach (var player in _session.Players) _facade.SetInput(player.Id, default);
+            else
+                _network.SetInput(default);
+        }
+        else
+        {
+            if (Pressed(Keys.Escape)) Exit();
+            if (_network is null && Pressed(Keys.F2)) {
+                _playerCount = _playerCount == 1 ? 2 : 1;
+                Restart();
+            } else if (_network is null && Pressed(Keys.F3)) {
+                _preset = (GamePreset)(((int)_preset + 1) % Enum.GetValues<GamePreset>().Length);
+                Restart();
+            } else if (_network is null && Pressed(Keys.R)) Restart();
+
+            if (_network is null && Pressed(Keys.P)) _paused = !_paused;
+        }
         if (_network is not null)
         {
             _session.ApplySnapshot(_network.Latest.Snapshot);
             if (!IsActive) _network.SetInput(default);
         }
-        if (IsActive && !_paused)
+        if (IsActive && !_paused && !consoleInput)
         {
             var p1 = _network is null ? _session.Players[0] : _session.Players.Single(p => p.Id == _network.PlayerId);
             if (Pressed(Keys.E)) Queue(new ReloadCommand(p1.Id));
@@ -143,6 +203,9 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
                 }
                 _facade.SetInput(p2.Id, new PlayerInput(move, aim, fire));
             }
+        }
+        if (IsActive && !_paused)
+        {
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
             if (_network is null) _facade.Tick(dt);
             HighScores.Instance.Submit(_session.Score);
@@ -197,16 +260,17 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             _batch.Draw(_pixel, gun, null, Color.LightGray, MathF.Atan2(player.Aim.Y, player.Aim.X),
                 new Vector2(0, 0.5f), new Vector2(25, 7), SpriteEffects.None, 0);
             Box(p.X - 17, p.Y - 23, 34, 4, Color.DarkRed);
-            Box(p.X - 17, p.Y - 23, 34 * player.Health / 100f, 4, Color.LimeGreen);
+            Box(p.X - 17, p.Y - 23, player.GodMode ? 34 : 34 * player.Health / 100f, 4, Color.LimeGreen);
         }
         foreach (var bullet in _session.Bullets) Box(bullet.Position.X - 3, bullet.Position.Y - 3, 6, 6, Color.LightGoldenrodYellow);
         Box(0, 0, 1280, 60, new Color(12, 16, 20));
         Text($"WAVE {_session.Wave}  LEFT {_session.EnemiesRemaining}  SCORE {_session.Score}", 20, 12, Color.White);
-        Text((_network is null ? "E RELOAD Z UNDO 1/2 GUN P PAUSE R RESET F2 COOP F3 MODE" : $"ONLINE P{_network.PlayerId} WASD MOUSE E RELOAD Z UNDO 1/2 GUN"), 20, 38, Color.LightSlateGray, 2);
+        Text((_network is null ? "E RELOAD Z UNDO 1/2 GUN P PAUSE R RESET F2 COOP F3 MODE F1 CONSOLE" : $"ONLINE P{_network.PlayerId} WASD MOUSE E RELOAD Z UNDO 1/2 GUN F1 CONSOLE"), 20, 38, Color.LightSlateGray, 2);
         for (int i = 0; i < _session.Players.Count; i++)
         {
             var player = _session.Players[i];
-            Text($"P{i + 1} HP {player.Health} {player.Weapon} {player.Ammo}/{player.MagazineSize} " +
+            string health = player.GodMode ? "INF" : player.Health.ToString();
+            Text($"P{i + 1} HP {health} {player.Weapon} {player.Ammo}/{player.MagazineSize} " +
                 (player.IsReloading ? $"RELOAD {player.ReloadRemaining:0.0}" : player.WeaponTime > 0 ? $"SG {player.WeaponTime:0}" : ""), 730, 10 + i * 24,
                 i == 0 ? Color.DeepSkyBlue : Color.Orange, 2);
         }
@@ -229,6 +293,20 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
         {
             Box(250, 220, 800, 45, Color.Black);
             Text(_network.Error ?? "WAITING FOR SECOND PLAYER", 280, 232, Color.Gold, 3);
+        }
+        if (_consoleOpen)
+        {
+            int top = 560 - 14 * _consoleHistory.Count;
+            Box(16, top, 1248, 666 - top, Color.Black * 0.94f);
+            Text("COMMAND CONSOLE / ENTER TO SUBMIT / F1 OR ESC TO CLOSE", 32, top + 12, Color.Gold, 2);
+            Text(ConsoleInterpreter.Usage + " / JOIN COMMANDS WITH THEN", 32, top + 32, Color.LightGray, 2);
+            int y = top + 54;
+            foreach (string entry in _consoleHistory)
+            {
+                Text(entry, 32, y, Color.LightGray, 2);
+                y += 14;
+            }
+            Text("/ " + _consoleLine, 32, 636, Color.White, 3);
         }
         _batch.End();
         base.Draw(gameTime);

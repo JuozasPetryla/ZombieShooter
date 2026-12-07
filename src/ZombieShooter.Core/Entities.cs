@@ -23,6 +23,9 @@ public sealed class Player(int id, Vector2 position) : Entity(id, position, 15),
 {
     public int Health { get; internal set; } = 100;
     public bool IsAlive => Health > 0;
+    public bool GodMode { get; internal set; }
+    public bool HasPermanentShotgun { get; internal set; }
+    public bool HasShotgun => HasPermanentShotgun || WeaponTime > 0;
     public Vector2 Aim { get; internal set; } = Vector2.UnitX;
     public WeaponKind Weapon { get; internal set; }
     public float WeaponTime { get; internal set; }
@@ -38,6 +41,15 @@ public sealed class Player(int id, Vector2 position) : Entity(id, position, 15),
     internal long ActionVersion;
     internal float FireCooldown;
     internal float HurtCooldown;
+
+    internal bool TakeHit(AttackProfile attack)
+    {
+        if (!IsAlive || GodMode || HurtCooldown > 0) return false;
+        Health = Math.Max(0, Health - attack.Damage);
+        if (!IsAlive) ActionVersion++;
+        HurtCooldown = attack.Cooldown;
+        return true;
+    }
 
     // Wave reward: three stacked decorators for each weapon of a surviving player.
     void ITeamComponent.UpgradeWeapons()
@@ -65,6 +77,18 @@ public class Zombie(int id, Vector2 position, ZombieArchetype archetype)
     public float Speed { get; } = archetype.Speed;
     public AttackProfile Attack { get; } = archetype.Attack;
     public int XpReward { get; } = archetype.XpReward;
+
+    internal void Advance(float dt, ICombatMediator combat)
+    {
+        Position += combat.PursuitDirection(this) * Speed * dt;
+        combat.ResolveContact(this);
+    }
+
+    internal bool TakeHit(int damage)
+    {
+        Health -= damage;
+        return Health <= 0;
+    }
 }
 
 public sealed class Bullet(int id, Vector2 position, Vector2 velocity, int ownerId, int damage)
@@ -74,6 +98,14 @@ public sealed class Bullet(int id, Vector2 position, Vector2 velocity, int owner
     public int OwnerId { get; } = ownerId;
     public int Damage { get; } = damage;
     public float Lifetime { get; internal set; } = 1.4f;
+
+    internal void Advance(float dt, ICombatMediator combat)
+    {
+        var start = Position;
+        Position += Velocity * dt;
+        Lifetime -= dt;
+        combat.ResolveShot(this, start);
+    }
 }
 
 public sealed class Pickup(int id, Vector2 position, PickupKind kind) : Entity(id, position, 12)

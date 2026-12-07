@@ -20,7 +20,7 @@ public sealed class CommandDispatcher(GameSession session)
         for (int i = 0; i < count; i++)
         {
             var command = _pending.Dequeue();
-            if (command.Execute(session) && command is not UndoCommand)
+            if (command.Execute(session) && command is not (UndoCommand or ToggleGodModeCommand))
                 _last[command.PlayerId] = command;
         }
     }

@@ -1,0 +1,41 @@
+@startuml
+!include pattern-style.puml.inc
+title Chain of Responsibility — may this player fire?
+class Weapon <<Client>> {
+  -{static} readonly FireChecks : FireCheck
+  +Shoot(player : Player, factory : EntityFactory, bullets : ICollection<Bullet>, stats : WeaponStats?) : bool
+}
+abstract class FireCheck <<pattern>> <<Handler>> {
+  -successor : FireCheck?
+  #FireCheck(successor : FireCheck?)
+  +Allows(player : Player) : bool
+  #{abstract} Passes(player : Player) : bool
+}
+class AliveCheck <<pattern>> <<ConcreteHandler>> {
+  +AliveCheck(successor : FireCheck)
+  #override Passes(player : Player) : bool
+}
+class CooldownCheck <<pattern>> <<ConcreteHandler>> {
+  +CooldownCheck(successor : FireCheck)
+  #override Passes(player : Player) : bool
+}
+class ReloadCheck <<pattern>> <<ConcreteHandler>> {
+  +ReloadCheck(successor : FireCheck)
+  #override Passes(player : Player) : bool
+}
+class AmmoCheck <<pattern>> <<ConcreteHandler>> {
+  +AmmoCheck()
+  #override Passes(player : Player) : bool
+}
+
+Weapon --> FireCheck : calls Allows
+FireCheck --> "0..1" FireCheck : successor
+FireCheck <|-- AliveCheck
+FireCheck <|-- CooldownCheck
+FireCheck <|-- ReloadCheck
+FireCheck <|-- AmmoCheck
+legend bottom
+  Runtime order    AliveCheck → CooldownCheck → ReloadCheck → AmmoCheck
+  A failed check ends the request. When all four pass, Weapon fires.
+endlegend
+@enduml

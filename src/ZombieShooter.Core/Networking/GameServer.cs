@@ -92,15 +92,29 @@ public sealed class GameServer : IAsyncDisposable, INotificationOutput, IGameObs
                     bool ready = _clients.All(c => c is not null);
                     _game.SetInput(playerId, ready ? new(new Vector2(input.MoveX, input.MoveY),
                         new Vector2(input.AimX, input.AimY), input.Fire) : default);
-                    if (ready)
-                        foreach (var action in input.Actions)
-                            _game.Queue(action switch
-                            {
-                                NetworkAction.Reload => new ReloadCommand(playerId),
-                                NetworkAction.Pistol => new SelectWeaponCommand(playerId, WeaponKind.Pistol),
-                                NetworkAction.Shotgun => new SelectWeaponCommand(playerId, WeaponKind.Shotgun),
-                                _ => new UndoCommand(playerId)
-                            });
+                    foreach (var action in input.Actions)
+                    {
+                        if (!ready)
+                        {
+                            _game.Session.RefuseAction("WaitingForPlayers", playerId);
+                            break;
+                        }
+                        bool queued = _game.Queue(action switch
+                        {
+                            NetworkAction.Reload => new ReloadCommand(playerId),
+                            NetworkAction.Pistol => new SelectWeaponCommand(playerId, WeaponKind.Pistol),
+                            NetworkAction.Shotgun => new SelectWeaponCommand(playerId, WeaponKind.Shotgun),
+                            NetworkAction.GrantShotgun => new GrantShotgunCommand(playerId),
+                            NetworkAction.ToggleGodMode => new ToggleGodModeCommand(playerId),
+                            NetworkAction.Undo => new UndoCommand(playerId),
+                            _ => throw new InvalidDataException("Unknown action.")
+                        });
+                        if (!queued)
+                        {
+                            _game.Session.RefuseAction("QueueUnavailable", playerId);
+                            break;
+                        }
+                    }
                     response = Frame(slot);
                 }
                 await WireProtocol.WriteAsync(stream, response, timeout.Token);
