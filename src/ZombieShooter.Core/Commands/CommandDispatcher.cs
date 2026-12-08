@@ -9,7 +9,11 @@ public sealed class CommandDispatcher(GameSession session)
     public bool Queue(IGameCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (session.State == SessionState.GameOver || _pending.Count >= 64) return false;
+        if (session.State is SessionState.GameOver or SessionState.Paused)
+            return false;
+
+        if (_pending.Count >= 64)
+            return false;
         _pending.Enqueue(command);
         return true;
     }

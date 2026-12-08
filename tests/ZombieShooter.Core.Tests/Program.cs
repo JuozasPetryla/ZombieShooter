@@ -662,6 +662,128 @@ Check(owner.Weapon == WeaponKind.Shotgun && loadout.Bullets.Count == owner.Shotg
 
 Console.WriteLine($"{passed} checks passed.");
 
+// Flyweight tests
+{
+    var fwFactory = new EntityFactory();
+
+    var z1 = fwFactory.CreateZombie(
+        Vector2.Zero, ZombieKind.Walker, 1);
+
+    var z2 = fwFactory.CreateZombie(
+        Vector2.One, ZombieKind.Walker, 1);
+
+    var z3 = fwFactory.CreateZombie(
+        Vector2.Zero, ZombieKind.Walker, 2);
+
+    var z4 = fwFactory.CreateZombie(
+        Vector2.Zero, ZombieKind.Runner, 1);
+
+    Check(
+        ReferenceEquals(z1.Flyweight, z2.Flyweight),
+        "Flyweight shares identical zombie properties"
+    );
+
+    Check(
+        !ReferenceEquals(z1.Flyweight, z3.Flyweight),
+        "Flyweight separates different wave speeds"
+    );
+
+    Check(
+        !ReferenceEquals(z1.Flyweight, z4.Flyweight),
+        "Flyweight separates different zombie types"
+    );
+
+    z1.Health -= 20;
+
+    Check(
+        z1.Health == 40 && z2.Health == 60,
+        "Flyweight preserves independent health"
+    );
+
+    z1.Attack.Damage = 99;
+
+    Check(
+        z2.Attack.Damage == 10,
+        "Flyweight preserves independent attack profiles"
+    );
+
+    Check(
+        z1.Flyweight.Move(
+            Vector2.Zero,
+            Vector2.UnitX,
+            1f
+        ) == new Vector2(70, 0),
+        "Flyweight movement uses extrinsic state"
+    );
+}
+
+// State tests
+{
+    var stateSession = new GameSession();
+    var stateInputs = new Dictionary<int, PlayerInput>();
+
+    Check(
+        stateSession.State == SessionState.Intermission,
+        "State starts in Intermission"
+    );
+
+    stateSession.Pause();
+
+    Check(
+        stateSession.State == SessionState.Paused,
+        "State transitions to Paused"
+    );
+
+    float remaining = stateSession.IntermissionRemaining;
+
+    stateSession.Update(0.1f, stateInputs);
+
+    Check(
+        stateSession.IntermissionRemaining == remaining,
+        "State pauses simulation"
+    );
+
+    stateSession.Resume();
+
+    Check(
+        stateSession.State == SessionState.Intermission,
+        "State resumes Intermission"
+    );
+
+    for (int i = 0; i < 1000 &&
+        stateSession.State == SessionState.Intermission; i++)
+    {
+        stateSession.Update(0.1f, stateInputs);
+    }
+
+    Check(
+        stateSession.State == SessionState.Active,
+        "State transitions to Active"
+    );
+
+    stateSession.Pause();
+
+    Check(
+        stateSession.State == SessionState.Paused,
+        "State pauses Active wave"
+    );
+
+    stateSession.Resume();
+
+    Check(
+        stateSession.State == SessionState.Active,
+        "State resumes Active wave"
+    );
+
+    stateSession.ChangeState(new GameOverState());
+    stateSession.TogglePause();
+
+    Check(
+        stateSession.State == SessionState.GameOver,
+        "State cannot pause GameOver"
+    );
+}
+
 static bool Throws(Action action)
 {
     try { action(); return false; }
@@ -703,3 +825,4 @@ sealed class RecordingWeapon(IWeapon inner, List<string> calls) : WeaponDecorato
         return base.AdvanceReload(player, dt, stats);
     }
 }
+

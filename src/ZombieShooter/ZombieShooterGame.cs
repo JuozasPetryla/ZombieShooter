@@ -23,7 +23,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
     private string ModeName => _network is not null ? "ONLINE" : _preset.ToString().ToUpperInvariant();
     private KeyboardState _previous;
     private GamePadState _previousPad;
-    private bool _paused;
+    private bool IsPaused => _session.State == SessionState.Paused;
     private bool _consoleOpen;
     private string _consoleLine = "";
     private readonly Queue<string> _consoleHistory = new();
@@ -61,7 +61,6 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
         _session = _facade.Session;
         if (_network is not null) _session.ApplySnapshot(_network.Latest.Snapshot);
         _session.Attach(this);
-        _paused = false;
         _consoleHistory.Clear();
         _notice = _playerCount == 2 ? "LOCAL CO-OP" : "SURVIVE THE HORDE";
         _noticeTime = 3;
@@ -96,7 +95,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
         int playerId = _network?.PlayerId ?? _session.Players[0].Id;
         string status = ConsoleInterpreter.Execute(line, playerId, Queue);
         if (status.Length > 0) WriteConsole(status);
-        else if (_paused) WriteConsole("PAUSED / CLOSE CONSOLE AND PRESS P TO RUN");
+        else if (IsPaused) WriteConsole("PAUSED / CLOSE CONSOLE AND PRESS P TO RUN");
     }
 
     private void OnConsoleText(object? sender, TextInputEventArgs input)
@@ -157,22 +156,26 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
         else
         {
             if (Pressed(Keys.Escape)) Exit();
-            if (_network is null && Pressed(Keys.F2)) {
+            if (_network is null && Pressed(Keys.F2))
+            {
                 _playerCount = _playerCount == 1 ? 2 : 1;
                 Restart();
-            } else if (_network is null && Pressed(Keys.F3)) {
+            }
+            else if (_network is null && Pressed(Keys.F3))
+            {
                 _preset = (GamePreset)(((int)_preset + 1) % Enum.GetValues<GamePreset>().Length);
                 Restart();
-            } else if (_network is null && Pressed(Keys.R)) Restart();
+            }
+            else if (_network is null && Pressed(Keys.R)) Restart();
 
-            if (_network is null && Pressed(Keys.P)) _paused = !_paused;
+            if (_network is null && Pressed(Keys.P)) _session.TogglePause();
         }
         if (_network is not null)
         {
             _session.ApplySnapshot(_network.Latest.Snapshot);
             if (!IsActive) _network.SetInput(default);
         }
-        if (IsActive && !_paused && !consoleInput)
+        if (IsActive && !IsPaused && !consoleInput)
         {
             var p1 = _network is null ? _session.Players[0] : _session.Players.Single(p => p.Id == _network.PlayerId);
             if (Pressed(Keys.E)) Queue(new ReloadCommand(p1.Id));
@@ -204,12 +207,18 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
                 _facade.SetInput(p2.Id, new PlayerInput(move, aim, fire));
             }
         }
-        if (IsActive && !_paused)
+        if (IsActive)
         {
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
-            if (_network is null) _facade.Tick(dt);
-            HighScores.Instance.Submit(_session.Score);
-            _noticeTime -= dt;
+
+            if (_network is null)
+                _facade.Tick(dt);
+
+            if (!IsPaused)
+            {
+                HighScores.Instance.Submit(_session.Score);
+                _noticeTime -= dt;
+            }
         }
         _previous = keys;
         _previousPad = pad;
@@ -279,7 +288,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             Text($"NEXT WAVE IN {Math.Max(1, (int)MathF.Ceiling(_session.IntermissionRemaining))}", 490, 125, Color.White, 2);
         if (_playerCount == 2 && _network is null)
             Text("P2 ARROWS IJKL ENTER FIRE  O RELOAD N UNDO 9/0 GUN / PAD X LB RB", 190, 680, Color.Orange, 2);
-        if (_paused || !IsActive || _session.State == SessionState.GameOver)
+        if (IsPaused|| !IsActive || _session.State == SessionState.GameOver)
         {
             Box(300, 280, 680, 150, Color.Black * 0.9f);
             Text(_session.State == SessionState.GameOver ? "GAME OVER" : "PAUSED", 470, 310, Color.White, 5);
@@ -288,7 +297,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
 
         Text($"BEST {HighScores.Instance.Best}", 1060, 10, Color.Gold, 2);
         Text($"MODE {ModeName}", 1060, 34, Color.LightSlateGray, 2);
-        
+
         if (_network is not null && (_network.Error is not null || _network.Latest.Snapshot.ConnectedPlayers < 2))
         {
             Box(250, 220, 800, 45, Color.Black);

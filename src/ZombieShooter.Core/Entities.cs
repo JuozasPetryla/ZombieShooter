@@ -5,7 +5,7 @@ namespace ZombieShooter.Core;
 public enum WeaponKind { Pistol, Shotgun }
 public enum ZombieKind { Walker, Runner, Brute }
 public enum PickupKind { Health, Shotgun }
-public enum SessionState { Intermission, Active, GameOver }
+public enum SessionState { Intermission, Active, GameOver, Paused }
 
 // Input is data: local devices and a future network adapter share this boundary.
 public readonly record struct PlayerInput(Vector2 Move, Vector2 Aim, bool Fire);
@@ -72,15 +72,24 @@ public sealed class Player(int id, Vector2 position) : Entity(id, position, 15),
 public class Zombie(int id, Vector2 position, ZombieArchetype archetype)
     : Entity(id, position, archetype.Radius)
 {
-    public ZombieKind Kind { get; } = archetype.Kind;
+    public IZombieFlyweight Flyweight { get; } =
+        ZombieFlyweightFactory.GetFlyweight(archetype);
+
+    public ZombieKind Kind => Flyweight.Kind;
+    public float Speed => Flyweight.Speed;
+    public int XpReward => Flyweight.XpReward;
+
     public int Health { get; internal set; } = archetype.Health;
-    public float Speed { get; } = archetype.Speed;
     public AttackProfile Attack { get; } = archetype.Attack;
-    public int XpReward { get; } = archetype.XpReward;
 
     internal void Advance(float dt, ICombatMediator combat)
     {
-        Position += combat.PursuitDirection(this) * Speed * dt;
+        Position = Flyweight.Move(
+            Position,
+            combat.PursuitDirection(this),
+            dt
+        );
+
         combat.ResolveContact(this);
     }
 

@@ -32,7 +32,16 @@ public sealed partial class GameSession
     // Rendering replica only. A remote client never advances this session locally.
     public void ApplySnapshot(SessionSnapshot snapshot)
     {
-        State = snapshot.State;
+        ChangeState(snapshot.State switch
+        {
+            SessionState.Intermission => new IntermissionState(),
+            SessionState.Active => new ActiveState(),
+            SessionState.GameOver => new GameOverState(),
+            SessionState.Paused => new PausedState(
+                new IntermissionState()),
+
+            _ => throw new ArgumentOutOfRangeException()
+        });
         Wave = snapshot.Wave;
         Score = snapshot.Score;
         _remainingSpawns = snapshot.RemainingSpawns;
@@ -40,16 +49,31 @@ public sealed partial class GameSession
         _players.Clear();
         _team = new Team();
         foreach (var p in snapshot.Players)
-            AddPlayer(new Player(p.Id, new(p.X, p.Y)) { Aim = new(p.AimX, p.AimY), Health = p.Health,
-                GodMode = p.GodMode, HasPermanentShotgun = p.HasPermanentShotgun,
-                Weapon = p.Weapon, WeaponTime = p.WeaponTime, PistolAmmo = p.PistolAmmo,
-                ShotgunAmmo = p.ShotgunAmmo, ReloadRemaining = p.ReloadRemaining,
-                PistolGear = p.Pistol.ToWeapon(), ShotgunGear = p.Shotgun.ToWeapon() });
+            AddPlayer(new Player(p.Id, new(p.X, p.Y))
+            {
+                Aim = new(p.AimX, p.AimY),
+                Health = p.Health,
+                GodMode = p.GodMode,
+                HasPermanentShotgun = p.HasPermanentShotgun,
+                Weapon = p.Weapon,
+                WeaponTime = p.WeaponTime,
+                PistolAmmo = p.PistolAmmo,
+                ShotgunAmmo = p.ShotgunAmmo,
+                ReloadRemaining = p.ReloadRemaining,
+                PistolGear = p.Pistol.ToWeapon(),
+                ShotgunGear = p.Shotgun.ToWeapon()
+            });
         _zombies.Clear();
         foreach (var z in snapshot.Zombies)
-            _zombies.Add(new Zombie(z.Id, new(z.X, z.Y), new ZombieArchetype { Kind = z.Kind,
-                Health = z.Health, Speed = z.Speed, Radius = z.Radius, XpReward = z.Reward,
-                Attack = new AttackProfile { Damage = z.Damage, Cooldown = z.Cooldown } }));
+            _zombies.Add(new Zombie(z.Id, new(z.X, z.Y), new ZombieArchetype
+            {
+                Kind = z.Kind,
+                Health = z.Health,
+                Speed = z.Speed,
+                Radius = z.Radius,
+                XpReward = z.Reward,
+                Attack = new AttackProfile { Damage = z.Damage, Cooldown = z.Cooldown }
+            }));
         _bullets.Clear();
         foreach (var b in snapshot.Bullets) _bullets.Add(new(b.Id, new(b.X, b.Y), new(b.Vx, b.Vy), b.OwnerId, b.Damage));
         _pickups.Clear();

@@ -32,7 +32,14 @@ public sealed partial class GameSession : IGameSubject
     public IReadOnlyList<Zombie> Zombies { get; }
     public IReadOnlyList<Bullet> Bullets { get; }
     public IReadOnlyList<Pickup> Pickups { get; }
-    public SessionState State { get; private set; } = SessionState.Intermission;
+    private IGameState _state = new IntermissionState();
+
+    public SessionState State => _state.Kind;
+
+    internal void ChangeState(IGameState state)
+    {
+        _state = state;
+    }
     public int Wave { get; private set; }
     public int Score { get; private set; }
     public int EnemiesRemaining => _remainingSpawns + _zombies.Count;
@@ -82,7 +89,7 @@ public sealed partial class GameSession : IGameSubject
     public bool TryReload(int playerId)
     {
         var player = FindPlayer(playerId);
-        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+        if (State == SessionState.GameOver || State == SessionState.Paused || player is null || !player.IsAlive)
             return RefuseAction("PlayerUnavailable", playerId);
         if (!player.Gear.Reload(player))
         {
@@ -97,7 +104,7 @@ public sealed partial class GameSession : IGameSubject
     public bool TrySelectWeapon(int playerId, WeaponKind weapon)
     {
         var player = FindPlayer(playerId);
-        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+        if (State == SessionState.GameOver || State == SessionState.Paused || player is null || !player.IsAlive)
             return RefuseAction("PlayerUnavailable", playerId);
         if (!Enum.IsDefined(weapon)) return RefuseAction("UnknownWeapon", playerId);
         if (player.Weapon == weapon) return RefuseAction("AlreadyEquipped", playerId, (int)weapon);
@@ -113,7 +120,7 @@ public sealed partial class GameSession : IGameSubject
     internal bool GrantShotgun(int playerId)
     {
         var player = FindPlayer(playerId);
-        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+        if (State == SessionState.GameOver || State == SessionState.Paused || player is null || !player.IsAlive)
             return RefuseAction("PlayerUnavailable", playerId);
         player.HasPermanentShotgun = true;
         PickupEffects[PickupKind.Shotgun].Collect(player);
@@ -124,7 +131,7 @@ public sealed partial class GameSession : IGameSubject
     internal bool ToggleGodMode(int playerId)
     {
         var player = FindPlayer(playerId);
-        if (State == SessionState.GameOver || player is null || !player.IsAlive)
+        if (State == SessionState.GameOver || State == SessionState.Paused || player is null || !player.IsAlive)
             return RefuseAction("PlayerUnavailable", playerId);
         player.GodMode = !player.GodMode;
         Notify(new("GodModeChanged", playerId, player.GodMode ? 1 : 0));
@@ -135,6 +142,7 @@ public sealed partial class GameSession : IGameSubject
 
     public bool UndoLast(int playerId)
     {
+        if (State is SessionState.Paused or SessionState.GameOver) return false;
         if (!Commands.UndoLast(playerId)) return RefuseAction("NothingToUndo", playerId);
         Notify(new("ActionUndone", playerId));
         return true;
@@ -142,9 +150,16 @@ public sealed partial class GameSession : IGameSubject
 
     public void Update(float dt, IReadOnlyDictionary<int, PlayerInput> inputs)
     {
-        if (!float.IsFinite(dt) || dt < 0 || dt > 0.1f) throw new ArgumentOutOfRangeException(nameof(dt));
-        // MonoGame may issue an initial update with zero elapsed time.
-        if (dt == 0 || State == SessionState.GameOver) return;
+        if (!float.IsFinite(dt) || dt < 0 || dt > 0.1f)
+            throw new ArgumentOutOfRangeException(nameof(dt));
+
+        if (dt == 0) return;
+
+        _state.Handle(this, dt, inputs);
+    }
+
+    internal void UpdateSimulation(float dt, IReadOnlyDictionary<int, PlayerInput> inputs)
+    {
         var players = _team.CreateIterator();
         for (players.First(); !players.IsDone(); players.Next())
         {
@@ -174,48 +189,71 @@ public sealed partial class GameSession : IGameSubject
             if (aim != Vector2.Zero) player.Aim = aim;
             if (input.Fire) Fire(player);
         }
-        if (State == SessionState.Intermission)
-        {
-            IntermissionRemaining -= dt;
-            if (IntermissionRemaining <= 0)
-            {
-                Wave++;
-                _remainingSpawns = _mode.EnemyCount(Wave, _players.Count);
-                _spawnTimer = 0;
-                State = SessionState.Active;
-                Notify(new("WaveStarted", Value: Wave));
-            }
-        }
-        if (State == SessionState.Active && _remainingSpawns > 0)
-        {
-            _spawnTimer -= dt;
-            if (_spawnTimer <= 0)
-            {
-                SpawnZombie();
-                _remainingSpawns--;
-                _spawnTimer += _mode.SpawnInterval(Wave);
-            }
-        }
+        _state.UpdateWave(this, dt);
         UpdateZombies(dt);
         UpdateBullets(dt);
         UpdatePickups(dt);
         if (!_team.IsAlive)
         {
-            State = SessionState.GameOver;
+            ChangeState(new GameOverState());
             Commands.Clear();
             Notify(new("GameOver", Value: Score));
         }
-        else if (State == SessionState.Active && EnemiesRemaining == 0)
+        else
         {
-            State = SessionState.Intermission;
-            IntermissionRemaining = _mode.IntermissionSeconds;
-            // Upgrade surviving players' weapons at wave boundaries.
-            _team.UpgradeWeapons();
-            Notify(new("WaveCleared", Value: Wave));
-            Notify(new("WeaponsUpgraded", Value: Wave));
-            // Co-op players return at wave boundaries if their teammate survives.
-            _team.Revive(new Vector2(Width / 2, Height / 2));
+            _state.CheckWaveEnd(this);
         }
+
+
+    }
+
+    internal void AdvanceIntermission(float dt)
+    {
+        IntermissionRemaining -= dt;
+
+        if (IntermissionRemaining <= 0)
+        {
+            Wave++;
+            _remainingSpawns =
+                _mode.EnemyCount(Wave, _players.Count);
+
+            _spawnTimer = 0;
+
+            ChangeState(new ActiveState());
+
+            Notify(new("WaveStarted", Value: Wave));
+
+            // Preserve spawning on the first tick of a wave.
+            _state.UpdateWave(this, dt);
+        }
+    }
+
+    internal void AdvanceWave(float dt)
+    {
+        if (_remainingSpawns <= 0) return;
+
+        _spawnTimer -= dt;
+
+        if (_spawnTimer <= 0)
+        {
+            SpawnZombie();
+            _remainingSpawns--;
+            _spawnTimer += _mode.SpawnInterval(Wave);
+        }
+    }
+
+    internal void CompleteWave()
+    {
+        ChangeState(new IntermissionState());
+
+        IntermissionRemaining = _mode.IntermissionSeconds;
+
+        _team.UpgradeWeapons();
+
+        Notify(new("WaveCleared", Value: Wave));
+        Notify(new("WeaponsUpgraded", Value: Wave));
+
+        _team.Revive(new Vector2(Width / 2, Height / 2));
     }
 
     private void AddPlayer(Player player)
@@ -305,5 +343,29 @@ public sealed partial class GameSession : IGameSubject
             }
         }
         _pickups.RemoveAll(p => p.Lifetime <= 0);
+    }
+
+    public void Pause()
+    {
+        if (_state is IntermissionState or ActiveState)
+        {
+            ChangeState(new PausedState(_state));
+        }
+    }
+
+    public void Resume()
+    {
+        if (_state is PausedState paused)
+        {
+            ChangeState(paused.PreviousState);
+        }
+    }
+
+    public void TogglePause()
+    {
+        if (_state is PausedState)
+            Resume();
+        else
+            Pause();
     }
 }
