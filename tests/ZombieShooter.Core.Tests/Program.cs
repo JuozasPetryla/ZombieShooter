@@ -784,6 +784,103 @@ Console.WriteLine($"{passed} checks passed.");
     );
 }
 
+// Proxy tests
+{
+    // Security Proxy
+    var securityFacade = new GameFacade();
+    var securityPlayer = securityFacade.Session.Players[0];
+
+    var guestProxy = new SecurityGameProxy(
+        securityFacade, isAdmin: false);
+
+    Check(
+        !guestProxy.Queue(new ToggleGodModeCommand(securityPlayer.Id)),
+        "Security Proxy blocks God Mode for guests"
+    );
+
+    Check(
+        !guestProxy.Queue(new GrantShotgunCommand(securityPlayer.Id)),
+        "Security Proxy blocks Shotgun for guests"
+    );
+
+    Check(
+        guestProxy.Queue(new ReloadCommand(securityPlayer.Id)),
+        "Security Proxy allows regular commands"
+    );
+
+    var adminProxy = new SecurityGameProxy(
+        securityFacade, isAdmin: true);
+
+    Check(
+        adminProxy.Queue(new ToggleGodModeCommand(securityPlayer.Id)),
+        "Security Proxy allows God Mode for admins"
+    );
+
+    Check(
+        adminProxy.Queue(new GrantShotgunCommand(securityPlayer.Id)),
+        "Security Proxy allows Shotgun for admins"
+    );
+
+    adminProxy.Tick(0.01f);
+
+    Check(
+        securityPlayer.GodMode && securityPlayer.HasShotgun,
+        "Security Proxy executes authorized commands"
+    );
+
+    // Logging Proxy
+    var proxyLogs = new List<string>();
+
+    var loggingProxy = new LoggingGameProxy(
+        new GameFacade(),
+        proxyLogs.Add);
+
+    int loggingPlayerId = loggingProxy.Session.Players[0].Id;
+
+    loggingProxy.Queue(new ReloadCommand(loggingPlayerId));
+
+    Check(
+        proxyLogs.Count == 1 &&
+        proxyLogs[0].Contains("ReloadCommand"),
+        "Logging Proxy records commands"
+    );
+
+    loggingProxy.ClearInputs();
+
+    Check(
+        proxyLogs.Count == 2 &&
+        proxyLogs[1].Contains("Inputs cleared"),
+        "Logging Proxy records input clearing"
+    );
+
+    // Lazy Proxy
+    int proxyCreationCount = 0;
+
+    var lazyProxy = new LazyGameProxy(() =>
+    {
+        proxyCreationCount++;
+        return new GameFacade();
+    });
+
+    Check(
+        !lazyProxy.IsCreated && proxyCreationCount == 0,
+        "Lazy Proxy delays object creation"
+    );
+
+    var lazySession = lazyProxy.Session;
+
+    Check(
+        lazyProxy.IsCreated && proxyCreationCount == 1,
+        "Lazy Proxy creates object on first access"
+    );
+
+    Check(
+        ReferenceEquals(lazySession, lazyProxy.Session) &&
+        proxyCreationCount == 1,
+        "Lazy Proxy reuses created object"
+    );
+}
+
 static bool Throws(Action action)
 {
     try { action(); return false; }

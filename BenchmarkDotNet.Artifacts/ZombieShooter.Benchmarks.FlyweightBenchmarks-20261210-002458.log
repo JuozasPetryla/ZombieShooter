@@ -1,0 +1,86 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 8 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+// start dotnet  restore --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true /p:ArtifactsPath="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1/" /p:OutDir="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\bin\Release\net10.0/" /p:OutputPath="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\bin\Release\net10.0/" /p:PublishDir="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\publish/" in C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1
+// command took 1.17 sec and exited with 0
+// start dotnet  build -c Release --no-restore --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true /p:ArtifactsPath="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1/" /p:OutDir="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\bin\Release\net10.0/" /p:OutputPath="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\bin\Release\net10.0/" /p:PublishDir="C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\publish/" --output "C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\bin\Release\net10.0/" in C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1
+// command took 6.79 sec and exited with 0
+// ***** Done, took 00:00:08 (8.04 sec)   *****
+// Found 8 benchmarks:
+//   FlyweightBenchmarks.WithoutFlyweight: DefaultJob [Count=1000]
+//   FlyweightBenchmarks.WithFlyweight: DefaultJob [Count=1000]
+//   FlyweightBenchmarks.WithoutFlyweight: DefaultJob [Count=10000]
+//   FlyweightBenchmarks.WithFlyweight: DefaultJob [Count=10000]
+//   FlyweightBenchmarks.WithoutFlyweight: DefaultJob [Count=100000]
+//   FlyweightBenchmarks.WithFlyweight: DefaultJob [Count=100000]
+//   FlyweightBenchmarks.WithoutFlyweight: DefaultJob [Count=1000000]
+//   FlyweightBenchmarks.WithFlyweight: DefaultJob [Count=1000000]
+
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: High performance)
+// **************************
+// Benchmark: FlyweightBenchmarks.WithoutFlyweight: DefaultJob [Count=1000]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet ZombieShooter.Benchmarks-1.dll --anonymousPipes 2184 2152 --benchmarkName "ZombieShooter.Benchmarks.FlyweightBenchmarks.WithoutFlyweight(Count: 1000)" --job Default --benchmarkId 0 in C:\Users\lodac\Desktop\Zombie\ZombieShooter\benchmarks\ZombieShooter.Benchmarks\bin\Release\net10.0\ZombieShooter.Benchmarks-1\bin\Release\net10.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.15.8
+// Runtime=.NET 10.0.13 (10.0.13, 10.0.1326.50504), X64 RyuJIT x86-64-v3
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+POPCNT,X86Base+SSE+SSE2,AES+PCLMUL VectorSize=256
+// Job: DefaultJob
+
+OverheadJitting  1: 1 op, 181100.00 ns, 181.1000 us/op
+WorkloadJitting  1: 1 op, 807500.00 ns, 807.5000 us/op
+
+OverheadJitting  2: 16 op, 351600.00 ns, 21.9750 us/op
+WorkloadJitting  2: 16 op, 2851400.00 ns, 178.2125 us/op
+
+WorkloadPilot    1: 16 op, 1974200.00 ns, 123.3875 us/op
+WorkloadPilot    2: 32 op, 3328500.00 ns, 104.0156 us/op
+WorkloadPilot    3: 64 op, 7267000.00 ns, 113.5469 us/op
+WorkloadPilot    4: 128 op, 13570400.00 ns, 106.0188 us/op
+WorkloadPilot    5: 256 op, 29972000.00 ns, 117.0781 us/op
+WorkloadPilot    6: 512 op, 47892100.00 ns, 93.5393 us/op
+WorkloadPilot    7: 1024 op, 80760300.00 ns, 78.8675 us/op
+WorkloadPilot    8: 2048 op, 32931500.00 ns, 16.0798 us/op
+WorkloadPilot    9: 4096 op, 62725400.00 ns, 15.3138 us/op
+WorkloadPilot   10: 8192 op, 115908900.00 ns, 14.1490 us/op
+WorkloadPilot   11: 16384 op, 276982200.00 ns, 16.9057 us/op
+WorkloadPilot   12: 32768 op, 446695300.00 ns, 13.6321 us/op
+WorkloadPilot   13: 65536 op, 899395100.00 ns, 13.7237 us/op
+
+OverheadWarmup   1: 65536 op, 187200.00 ns, 2.8564 ns/op
+OverheadWarmup   2: 65536 op, 233400.00 ns, 3.5614 ns/op
+OverheadWarmup   3: 65536 op, 233300.00 ns, 3.5599 ns/op
+OverheadWarmup   4: 65536 op, 233100.00 ns, 3.5568 ns/op
+OverheadWarmup   5: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadWarmup   6: 65536 op, 225000.00 ns, 3.4332 ns/op
+
+OverheadActual   1: 65536 op, 192700.00 ns, 2.9404 ns/op
+OverheadActual   2: 65536 op, 205000.00 ns, 3.1281 ns/op
+OverheadActual   3: 65536 op, 186600.00 ns, 2.8473 ns/op
+OverheadActual   4: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual   5: 65536 op, 237300.00 ns, 3.6209 ns/op
+OverheadActual   6: 65536 op, 234300.00 ns, 3.5751 ns/op
+OverheadActual   7: 65536 op, 234300.00 ns, 3.5751 ns/op
+OverheadActual   8: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual   9: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual  10: 65536 op, 276100.00 ns, 4.2130 ns/op
+OverheadActual  11: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual  12: 65536 op, 186600.00 ns, 2.8473 ns/op
+OverheadActual  13: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual  14: 65536 op, 238300.00 ns, 3.6362 ns/op
+OverheadActual  15: 65536 op, 238600.00 ns, 3.6407 ns/op
+OverheadActual  16: 65536 op, 238300.00 ns, 3.6362 ns/op
+OverheadActual  17: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual  18: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual  19: 65536 op, 233200.00 ns, 3.5583 ns/op
+OverheadActual  20: 65536 op, 233100.00 ns, 3.5568 ns/op
+
+WorkloadWarmup   1: 65536 op, 872713400.00 ns, 13.3165 us/op
+WorkloadWarmup   2: 65536 op, 864551100.00 ns, 13.1920 us/op
+WorkloadWarmup   3: 65536 op, 898716400.00 ns, 13.7133 us/op
+Successfully reverted power plan (GUID: 9897998c-92de-4669-853f-b7cd3ecb2790 FriendlyName: AMD Ryzen™ Balanced)

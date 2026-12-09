@@ -1,4 +1,5 @@
 ﻿using BenchmarkDotNet.Running;
 using ZombieShooter.Benchmarks;
 
-BenchmarkRunner.Run<FlyweightBenchmarks>();
+BenchmarkRunner.Run<ProxyBenchmarks>();
+BenchmarkRunner.Run<ProxyCreationBenchmarks>();

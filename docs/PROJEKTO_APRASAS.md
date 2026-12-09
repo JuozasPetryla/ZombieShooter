@@ -16,7 +16,8 @@ per lokalų autoritetingą serverį. Paleidimas ir valdymas pateikti [README](..
 | Bendras žaidimas | Abu žaidėjai valdomi atskirai. Žuvęs partneris grįžta su 50 HP ir 2 s apsauga po įveiktos bangos. Visų žūtis baigia sesiją. |
 | Režimai | F3 cikliškai parenka Normal, Horde arba Brute ir pradeda naują sesiją. Tas pats pasirinkimas galimas serverio argumentu. |
 | Komandos | Perkrovimas ir ginklo parinkimas vykdomi FIFO per kitą teigiamos trukmės žingsnį. Kiekvienas žaidėjas gali atšaukti vieną paskutinę galiojančią komandą. |
-| Pauzė | P arba fokuso praradimas sustabdo vietinę simuliaciją. GameOver sustabdo simuliaciją ir atmeta komandas. |
+| Pauzė | P arba fokuso praradimas sustabdo vietinę simuliaciją. Paused ir GameOver sustabdo simuliaciją ir atmeta komandas; Resume grąžina ankstesnę būseną. |
+| Prieigos kontrolė | Vietinėje sesijoje Security Proxy ne administratoriui atmeta `god mode` ir `weapon shotgun`; įprastos komandos leidžiamos. |
 | Tinklas | Du klientai mato serverio būseną ir valdo tik savo žaidėją. Vienas klientas laukia; atsijungus sesija sustoja; laisvą vietą gali perimti nauja jungtis. Trečia jungtis atmetama. |
 | Izoliacija | Sesijos nepriklausomos; Core neturi MonoGame priklausomybės. Testai ir serveris veikia be grafinio lango. |
 | Ribos | Komandų eilė ≤64; viename tinklo kadre ≤16 veiksmų; kadras ≤1 MiB. NaN, Infinity ir neteisingi veiksmų enum atmetami. |
@@ -82,6 +83,9 @@ gali atlikti kelių šablonų vaidmenis; dalyviai skaičiuojami kiekvienam šabl
 | Template Method | AbstractClass → PickupEffect (`<<final>>` `Collect()` = templateMethod; abstract `Apply()` = primitiveOperation; `CanCollect()`, `InterruptsReload()` : bool = hook operacijos); ConcreteClass → HealthPickupEffect, ShotgunPickupEffect | 2 konkrečios klasės; seka nekeičiama, perrašomi tik žingsniai ir hook'ai (8 paskaitos 11 skaidrė) |
 | Iterator | Aggregate → IAggregate&lt;T&gt; (`CreateIterator()`); ConcreteAggregate → Team (`return new TeamIterator(this)`); Iterator → IIterator&lt;T&gt; (`First()`, `Next()`, `IsDone()`, `CurrentItem()`); ConcreteIterator → TeamIterator; Client → GameSession | Išorinis iteratorius pereina Composite medį gylyn; visi sesijos žaidėjų perėjimai (8 paskaitos 32 skaidrė) |
 | Composite | Component → ITeamComponent (`IsAlive`, `UpgradeWeapons()`, `Revive()` = Operation; `Add`, `Remove`, `GetChild`, `ChildCount` su numatytosiomis realizacijomis); Leaf → Player; Composite → Team (`children`); Client → GameSession | Skaidrumo (transparency) variantas; komanda gali turėti pakomandžių (9 paskaitos 14 ir 20 skaidrės) |
+| Flyweight | Flyweight → IZombieFlyweight; ConcreteFlyweight → ZombieFlyweight; FlyweightFactory → ZombieFlyweightFactory; Client → Zombie | Bendri nekintami Kind, Speed ir XpReward; greitaveikos ir atminties matavimai |
+| State | Context → GameSession; State → IGameState; ConcreteState → IntermissionState, ActiveState, PausedState, GameOverState | 4 būsenos, perėjimų diagrama ir palyginimas su Strategy |
+| Proxy | Subject → IGameAccess; RealSubject → GameFacade; Proxy → SecurityGameProxy, LoggingGameProxy, LazyGameProxy; Client → ZombieShooterGame | 3 keičiamos realizacijos; greitaveikos ir atminties matavimai |
 
 `EntityFactory` sukuria `ZombieBuilder` ir perduoda jį `ZombieDirector`. Builder žino,
 KAIP pagaminti dalį, o Director – KOKIA TVARKA kviesti žingsnius (`Reset()` → `OfKind`
@@ -137,7 +141,35 @@ komandą ir dėklą, eina Composite medžiu gylyn ir grąžina tik `Player` lapu
 įterpimo tvarka. Sesija naudoja išorinį ciklą
 `for (it.First(); !it.IsDone(); it.Next())` laikmačiams, judėjimui, taikinio
 paieškai, kontaktinei žalai, daiktams ir žaidėjo paieškai pagal ID. Viešas
-`Players` sąrašas paliktas snapshot'ams, HUD ir indeksavimui. Flyweight netaikomas.
+`Players` sąrašas paliktas snapshot'ams, HUD ir indeksavimui.
+
+Flyweight dalijasi nekintamais zombių duomenimis (`Kind`, `Speed`, `XpReward`).
+`ZombieFlyweightFactory` saugo `ConcurrentDictionary` pagal šių trijų reikšmių
+raktą ir grąžina esamą arba sukuria naują `ZombieFlyweight`. Greitis į raktą
+patenka po bangos priedų pritaikymo. Pozicija, gyvybės, spindulys ir keičiamas
+`AttackProfile` lieka individualūs. `Zombie.Advance()` judėjimą deleguoja
+`IZombieFlyweight.Move()`. Prototype klonavimas išlieka kūrimo grandinėje.
+Matavimai neparodė reikšmingo alokuotos atminties sumažėjimo, o kūrimo trukmė
+padidėjo maždaug 2–39 %. Žr. [Flyweight ataskaitą](FLYWEIGHT_REPORT.md).
+
+State realizacijoje `GameSession` saugo `_state : IGameState`, o vieša `State`
+savybė grąžina dabartinės būsenos `Kind`. `Update()` deleguoja darbą `Handle()`;
+`UpdateWave()` ir `CheckWaveEnd()` apibrėžia bangų elgesį. `PausedState` saugo
+`PreviousState`, todėl `Resume()` grąžina ankstesnę būseną. Paused ir GameOver
+nevykdo simuliacijos. Strategy (`IGameMode`) parenkama sesijos pradžioje ir
+apibrėžia bangų parametrus, o State keičiasi sesijos metu ir apibrėžia jos elgesį.
+
+Proxy realizacijoje `GameFacade` ir trys tarpinės klasės realizuoja `IGameAccess`.
+`SecurityGameProxy` pagal `isAdmin` riboja specialias komandas;
+`LoggingGameProxy` registruoja komandų pateikimą ir priėmimo rezultatą;
+`LazyGameProxy` naudoja `Lazy<IGameAccess>` ir sukuria objektą pirmo kreipinio metu.
+`ZombieShooterGame.Restart()` leidžia pakeisti realizaciją nekeičiant kliento
+naudojamos sąsajos. Tai vietinio žaidimo demonstracija, ne autentifikavimo sistema:
+tinklo komandos šį Proxy apeina, o `Session` suteikia tiesioginę prieigą prie sesijos.
+Restart metu iš karto pasiekiama `Session`, todėl Lazy atidėjimas ten trumpas.
+Matavimuose Security ir Lazy operacijos papildomos atminties nealokavo, Logging
+alokavo 120 B. Lazy iki pirmojo kreipinio alokavo 96 B vietoje 2512 B, o po
+kreipinio – 2608 B. Žr. [Proxy ataskaitą](PROXY_REPORT.md).
 
 [Pilnos diagramos atitikimo pastabos](DIAGRAM_ALIGNMENT.md) išvardija tipų pataisas
 ir veikimui paliktus papildymus.
@@ -166,6 +198,23 @@ Atskiros šablonų diagramos rodo GoF vaidmenis (stereotipais) ir susijusias kla
 [Composite](uml/15-composite.svg) (`.puml` šaltiniai tame pačiame kataloge).
 Susijusiose klasėse parodyti tik šablono naudojami nariai; pilnas modelis – klasių diagramoje.
 Use Case `include` reiškia, kad F2/F3 visada pradeda naują sesiją.
+
+Archyve esančias UML klasių diagramas reikia sinchronizuoti su Flyweight, State
+ir Proxy realizacijomis. Žemiau pateikta State būsenų diagrama pagal realizuotus
+perėjimus (GameOver baigia esamą sesiją, o restart sukuria naują):
+
+```mermaid
+stateDiagram-v2
+    [*] --> Intermission
+    Intermission --> Active: IntermissionRemaining <= 0
+    Active --> Intermission: EnemiesRemaining == 0 ir komanda gyva
+    Intermission --> Paused: Pause()
+    Active --> Paused: Pause()
+    Paused --> Intermission: Resume() / ankstesnė Intermission
+    Paused --> Active: Resume() / ankstesnė Active
+    Intermission --> GameOver: komanda žuvo
+    Active --> GameOver: komanda žuvo
+```
 
 Observer bangos pabaigos eiga (įvykis sinchroninis):
 
@@ -213,6 +262,15 @@ klientas naudoja sekos numerį, kad Observer įvykiai nesikartotų.
 undo ir tikrą TCP ryšį: du klientai, judėjimas, šaudymas, perkrovimas, atšaukimas,
 atsijungimas, vietos perėmimas ir neteisingas veiksmas.
 [Prototype ataskaita](PROTOTYPE_REPORT.md) aprašo deep / shallow eksperimentą.
+Papildomi testai tikrina Flyweight bendrų objektų tapatumą ir individualių duomenų
+nepriklausomumą, State perėjimus ir pauzės metu sustabdytą laikmatį, Proxy prieigos
+teises, registravimą bei atidėtą objekto sukūrimą.
+[Flyweight ataskaita](FLYWEIGHT_REPORT.md) ir [Proxy ataskaita](PROXY_REPORT.md)
+pateikia BenchmarkDotNet matavimus ir jų pakartojimo instrukcijas.
+Gynimo metu Proxy realizacija keičiama `ZombieShooterGame.Restart()` metode;
+Security tikrinamas specialiomis komandomis, Logging – terminalo išvestimi,
+Lazy – `IsCreated` reikšme prieš pirmą kreipinį ir po jo. State demonstruojamas
+bangų perėjimais, P klavišu ir žaidimo pabaiga.
 
 Rankomis patikrinti: grafinį langą, pelės taikymą, P2 klaviatūrą ir valdiklį,
 F2/F3, pauzę, HUD, du klientus ir serverį. Galutinei ataskaitai pridėti solo,

@@ -13,7 +13,7 @@ public sealed class InputBuffer
 }
 // Facade: desktop host and TCP server use one interface to input buffering, command dispatch and the game session.
 // Callers serialize access; each match owns its own facade and simulation.
-public sealed class GameFacade : IGameObserver
+public sealed class GameFacade : IGameObserver, IGameAccess
 {
     private readonly InputBuffer _inputs = new();
     private readonly CommandDispatcher _commands;

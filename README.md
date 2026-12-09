@@ -58,10 +58,11 @@ to close. Commands target local P1 or your own online player.
 | `god mode` | Toggles damage immunity for your player. The HUD shows `HP INF` while active. Enter it again to resume taking damage. |
 | `undo` | Reverses your last successful reload start or weapon switch while it is still reversible. Firing or finishing the reload invalidates undo. |
 
-Try `weapon shotgun then god mode` in a fresh match. The console reports
+With an unrestricted local facade or an administrator Security Proxy, try
+`weapon shotgun then god mode` in a fresh match. The console reports
 `SHOTGUN GRANTED / FULL MAGAZINE` followed by `GOD MODE ON / INFINITE HEALTH`. Actions run in order on the
-next simulation tick. If local play is paused, close the console and press P
-to resume.
+next simulation tick. While local play is paused, commands are rejected; close the console and press P
+to resume before submitting them.
 
 P, R, F2 and F3 apply only to local games. In network play the server chooses the
 mode. Losing focus pauses local play and clears outgoing network input.
@@ -77,6 +78,7 @@ match ends when everyone dies. The high score lasts for the process lifetime.
 - `ZombieShooter`: desktop input, drawing and HUD.
 - `ZombieShooter.Server`: server entry point.
 - `ZombieShooter.Core.Tests`: regression tests and the Prototype experiment.
+- `ZombieShooter.Benchmarks`: BenchmarkDotNet Flyweight and Proxy experiments.
 
 [Requirements and pattern mapping](docs/PROJEKTO_APRASAS.md) record the coursework
 criteria and current implementation. Each pattern follows the GoF structure used
@@ -128,8 +130,47 @@ structure (lecture 8, slide 32): `Team.CreateIterator()` returns
 `new TeamIterator(this)`, and the iterator exposes `First`, `Next`, `IsDone` and
 `CurrentItem` while walking the composite tree depth-first. `GameSession` uses
 this external iterator for every player traversal (ticks, targeting, damage,
-pickups, lookups) instead of reading the player list directly. Flyweight is not
-applied.
+pickups, lookups) instead of reading the player list directly.
+
+`IZombieFlyweight`, `ZombieFlyweight` and `ZombieFlyweightFactory` implement
+Flyweight. Zombies share immutable kind, speed and XP reward values through a
+cache keyed by `(Kind, Speed, XpReward)` after wave scaling. Position, health,
+radius and mutable attack profiles remain individual. `Zombie.Advance` delegates
+movement to the shared flyweight. The creation benchmark found no measurable
+allocation savings and a 2–39% increase in execution time for the tested sizes.
+
+`GameSession` delegates simulation behavior to `IGameState`. The four concrete
+states are `IntermissionState`, `ActiveState`, `PausedState` and `GameOverState`.
+Pausing preserves the previous state; resuming restores it. Paused and game-over
+states do not advance simulation. Unlike State, `IGameMode` Strategy is selected
+when a session starts and defines wave parameters rather than session phases.
+
+`IGameAccess` is the common Proxy subject interface; `GameFacade` is the real
+subject. The desktop client can use `SecurityGameProxy` (restricts special
+commands for non-admins), `LoggingGameProxy` (records command submission results)
+or `LazyGameProxy` (creates the facade on first access). Select the implementation
+in `ZombieShooterGame.Restart()`. These are local demonstrations, not network
+authentication; network commands bypass the desktop proxy. Accessing `Session`
+immediately during restart initializes the lazy subject at that point.
+
+To demonstrate Security Proxy, switch `isAdmin` between `false` and `true` and
+try `god mode` and `weapon shotgun` in the F1 console. Logging Proxy writes to
+the terminal when the desktop project uses `OutputType` `Exe`. Lazy Proxy exposes
+`IsCreated` to verify deferred initialization.
+
+Run the performance experiments in Release mode:
+
+```sh
+dotnet run -c Release --project benchmarks/ZombieShooter.Benchmarks
+```
+
+Select `FlyweightBenchmarks`, or `ProxyBenchmarks` and `ProxyCreationBenchmarks`,
+in the benchmark project's `Program.cs`. Proxy measurements show 15.71 ns for
+direct command submission and clearing, 17.41 ns for Security, 57.84 ns for
+Logging and 20.36 ns for initialized Lazy. Logging allocates 120 B per operation
+without terminal output. Lazy creation before first access allocates 96 B versus
+2512 B for direct creation; after access it allocates 2608 B. These are allocated
+bytes, not retained heap size.
 
 [Diagram alignment notes](docs/DIAGRAM_ALIGNMENT.md) describe necessary corrections
 to the supplied full diagram and the retained runtime details.
@@ -138,7 +179,9 @@ to the supplied full diagram and the retained runtime details.
 ([PlantUML](docs/uml/01-current-classes.puml)) ·
 [Use cases](docs/uml/00-use-cases.puml) ·
 [Observer sequence (PlantUML)](docs/uml/02-observer-sequence.puml) ·
-[Prototype experiment](docs/PROTOTYPE_REPORT.md)
+[Prototype experiment](docs/PROTOTYPE_REPORT.md) ·
+[Flyweight experiment](docs/FLYWEIGHT_REPORT.md) ·
+[Proxy experiments](docs/PROXY_REPORT.md)
 
 Per-pattern views show each pattern with its GoF roles and the classes it connects to:
 [Template Method](docs/uml/13-template-method.svg) ([PlantUML](docs/uml/13-template-method.puml)) ·
@@ -153,7 +196,8 @@ The following diagrams cover lectures 10 and 11.
 
 The per-pattern views are maintained by hand and share `docs/uml/pattern-style.puml.inc`.
 
-The main class diagram covers the project through lecture 9, with fields,
+The archived main class diagram covers the project through lecture 9 and needs
+to be synchronized with Flyweight, State and Proxy. Its model includes fields,
 properties, events, constructors, and methods at every visibility level. Records,
 enums, transport types, and drawing helpers are included. Inherited members are
 shown on their base types; partial classes are merged. C# types, parameter defaults,

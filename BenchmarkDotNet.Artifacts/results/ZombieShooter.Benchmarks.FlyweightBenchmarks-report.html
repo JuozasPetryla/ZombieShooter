@@ -2,7 +2,7 @@
 <html lang='en'>
 <head>
 <meta charset='utf-8' />
-<title>ZombieShooter.Benchmarks.FlyweightBenchmarks-20261208-185044</title>
+<title>ZombieShooter.Benchmarks.FlyweightBenchmarks-20261210-002526</title>
 
 <style type="text/css">
 	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
@@ -13,7 +13,7 @@
 </head>
 <body>
 <pre><code>
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.9974)
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.10248)
 AMD Ryzen 5 5600 3.50GHz, 1 CPU, 12 logical and 6 physical cores
 .NET SDK 10.0.402
   [Host]     : .NET 10.0.13 (10.0.13, 10.0.1326.50504), X64 RyuJIT x86-64-v3
@@ -22,16 +22,16 @@ AMD Ryzen 5 5600 3.50GHz, 1 CPU, 12 logical and 6 physical cores
 <pre><code></code></pre>
 
 <table>
-<thead><tr><th>Method    </th><th>Count</th><th>Mean   </th><th>Error </th><th>StdDev</th><th>Median </th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Gen1</th><th>Gen2</th><th>Allocated</th><th>Alloc Ratio</th>
+<thead><tr><th>Method    </th><th>Count</th><th>Mean   </th><th>Error </th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Gen1</th><th>Gen2</th><th>Allocated</th><th>Alloc Ratio</th>
 </tr>
-</thead><tbody><tr><td>WithoutFlyweight</td><td>1000</td><td>14.00 &mu;s</td><td>0.279 &mu;s</td><td>0.373 &mu;s</td><td>13.91 &mu;s</td><td>1.00</td><td>0.04</td><td>9.5520</td><td>2.3804</td><td>-</td><td>156.27 KB</td><td>1.00</td>
-</tr><tr><td>WithFlyweight</td><td>1000</td><td>19.47 &mu;s</td><td>0.389 &mu;s</td><td>0.520 &mu;s</td><td>19.47 &mu;s</td><td>1.39</td><td>0.05</td><td>9.5520</td><td>2.3804</td><td>-</td><td>156.27 KB</td><td>1.00</td>
-</tr><tr><td>WithoutFlyweight</td><td>10000</td><td>198.31 &mu;s</td><td>3.933 &mu;s</td><td>10.766 &mu;s</td><td>194.45 &mu;s</td><td>1.00</td><td>0.08</td><td>95.4590</td><td>71.0449</td><td>-</td><td>1562.52 KB</td><td>1.00</td>
-</tr><tr><td>WithFlyweight</td><td>10000</td><td>245.97 &mu;s</td><td>4.904 &mu;s</td><td>11.655 &mu;s</td><td>241.55 &mu;s</td><td>1.24</td><td>0.09</td><td>95.2148</td><td>70.8008</td><td>-</td><td>1562.52 KB</td><td>1.00</td>
-</tr><tr><td>WithoutFlyweight</td><td>100000</td><td>15,444.47 &mu;s</td><td>276.323 &mu;s</td><td>258.472 &mu;s</td><td>15,525.74 &mu;s</td><td>1.00</td><td>0.02</td><td>1187.5000</td><td>1156.2500</td><td>437.5000</td><td>15625.17 KB</td><td>1.00</td>
-</tr><tr><td>WithFlyweight</td><td>100000</td><td>15,784.46 &mu;s</td><td>262.396 &mu;s</td><td>245.445 &mu;s</td><td>15,647.49 &mu;s</td><td>1.02</td><td>0.02</td><td>1187.5000</td><td>1156.2500</td><td>437.5000</td><td>15625.17 KB</td><td>1.00</td>
-</tr><tr><td>WithoutFlyweight</td><td>1000000</td><td>196,173.64 &mu;s</td><td>3,752.930 &mu;s</td><td>4,467.597 &mu;s</td><td>195,803.53 &mu;s</td><td>1.00</td><td>0.03</td><td>11666.6667</td><td>11333.3333</td><td>2666.6667</td><td>156250.96 KB</td><td>1.00</td>
-</tr><tr><td>WithFlyweight</td><td>1000000</td><td>208,153.07 &mu;s</td><td>3,177.578 &mu;s</td><td>2,972.308 &mu;s</td><td>208,477.27 &mu;s</td><td>1.06</td><td>0.03</td><td>11666.6667</td><td>11333.3333</td><td>2666.6667</td><td>156250.93 KB</td><td>1.00</td>
+</thead><tbody><tr><td>WithoutFlyweight</td><td>1000</td><td>17.13 &mu;s</td><td>0.334 &mu;s</td><td>0.385 &mu;s</td><td>1.00</td><td>0.03</td><td>9.5520</td><td>2.3804</td><td>-</td><td>156.27 KB</td><td>1.00</td>
+</tr><tr><td>WithFlyweight</td><td>1000</td><td>17.61 &mu;s</td><td>0.252 &mu;s</td><td>0.224 &mu;s</td><td>1.03</td><td>0.03</td><td>9.5520</td><td>2.3804</td><td>-</td><td>156.27 KB</td><td>1.00</td>
+</tr><tr><td>WithoutFlyweight</td><td>10000</td><td>183.93 &mu;s</td><td>2.228 &mu;s</td><td>2.084 &mu;s</td><td>1.00</td><td>0.02</td><td>95.4590</td><td>71.0449</td><td>-</td><td>1562.52 KB</td><td>1.00</td>
+</tr><tr><td>WithFlyweight</td><td>10000</td><td>226.96 &mu;s</td><td>2.797 &mu;s</td><td>2.479 &mu;s</td><td>1.23</td><td>0.02</td><td>95.4590</td><td>71.0449</td><td>-</td><td>1562.52 KB</td><td>1.00</td>
+</tr><tr><td>WithoutFlyweight</td><td>100000</td><td>15,465.67 &mu;s</td><td>141.392 &mu;s</td><td>132.258 &mu;s</td><td>1.00</td><td>0.01</td><td>1171.8750</td><td>1156.2500</td><td>437.5000</td><td>15625.17 KB</td><td>1.00</td>
+</tr><tr><td>WithFlyweight</td><td>100000</td><td>15,862.19 &mu;s</td><td>254.686 &mu;s</td><td>238.234 &mu;s</td><td>1.03</td><td>0.02</td><td>1187.5000</td><td>1156.2500</td><td>437.5000</td><td>15625.17 KB</td><td>1.00</td>
+</tr><tr><td>WithoutFlyweight</td><td>1000000</td><td>195,088.06 &mu;s</td><td>3,878.098 &mu;s</td><td>3,627.575 &mu;s</td><td>1.00</td><td>0.03</td><td>11666.6667</td><td>11333.3333</td><td>2666.6667</td><td>156250.95 KB</td><td>1.00</td>
+</tr><tr><td>WithFlyweight</td><td>1000000</td><td>207,633.16 &mu;s</td><td>4,077.960 &mu;s</td><td>3,814.527 &mu;s</td><td>1.06</td><td>0.03</td><td>11666.6667</td><td>11333.3333</td><td>2666.6667</td><td>156250.95 KB</td><td>1.00</td>
 </tr></tbody></table>
 </body>
 </html>

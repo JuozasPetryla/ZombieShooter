@@ -13,7 +13,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
     private SpriteBatch _batch = null!;
     private Texture2D _pixel = null!;
     private GameSession _session = null!;
-    private GameFacade _facade = null!;
+    private IGameAccess _facade = null!;
     private readonly NetworkGameClient? _network;
     private readonly IPlayerInputSource _keyboardInput = new KeyboardMouseAdapter(new KeyboardMouseDevice());
     private readonly IPlayerInputSource _controllerInput = new ControllerAdapter(new ControllerDevice());
@@ -57,7 +57,12 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
     private void Restart()
     {
         if (_session is not null) _session.Detach(this);
-        _facade = GameFacade.CreatePreset(_preset, _playerCount, Environment.TickCount);
+        _facade = new SecurityGameProxy(
+            GameFacade.CreatePreset(
+                _preset,
+                _playerCount,
+                Environment.TickCount),
+                isAdmin: true);
         _session = _facade.Session;
         if (_network is not null) _session.ApplySnapshot(_network.Latest.Snapshot);
         _session.Attach(this);
@@ -288,7 +293,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             Text($"NEXT WAVE IN {Math.Max(1, (int)MathF.Ceiling(_session.IntermissionRemaining))}", 490, 125, Color.White, 2);
         if (_playerCount == 2 && _network is null)
             Text("P2 ARROWS IJKL ENTER FIRE  O RELOAD N UNDO 9/0 GUN / PAD X LB RB", 190, 680, Color.Orange, 2);
-        if (IsPaused|| !IsActive || _session.State == SessionState.GameOver)
+        if (IsPaused || !IsActive || _session.State == SessionState.GameOver)
         {
             Box(300, 280, 680, 150, Color.Black * 0.9f);
             Text(_session.State == SessionState.GameOver ? "GAME OVER" : "PAUSED", 470, 310, Color.White, 5);
