@@ -42,9 +42,11 @@ client takes the vacant slot. Restart the server and clients for a new match.
 | Pistol / shotgun | 1 / 2 | 9 / 0; LB / RB |
 | Undo last valid command | Z | N |
 | Pause / restart | P / R | Shared |
+| Checkpoint | T to create or load | Shared |
+| Command console | F1 to open or close | Shared |
 | Solo / co-op | F2 | Starts a new local session |
 | Mode | F3 | Normal → Horde → Brute; starts a new session |
-| Command console | F1 to open or close | Shared |
+| Stats panel | F4 to open or close | Shared |
 | Exit | Escape | Shared |
 
 The F1 console shows the outcome of each action. Press Enter to submit or Escape
