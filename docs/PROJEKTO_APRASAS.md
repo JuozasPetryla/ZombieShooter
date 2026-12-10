@@ -86,6 +86,8 @@ gali atlikti kelių šablonų vaidmenis; dalyviai skaičiuojami kiekvienam šabl
 | Flyweight | Flyweight → IZombieFlyweight; ConcreteFlyweight → ZombieFlyweight; FlyweightFactory → ZombieFlyweightFactory; Client → Zombie | Bendri nekintami Kind, Speed ir XpReward; greitaveikos ir atminties matavimai |
 | State | Context → GameSession; State → IGameState; ConcreteState → IntermissionState, ActiveState, PausedState, GameOverState | 4 būsenos, perėjimų diagrama ir palyginimas su Strategy |
 | Proxy | Subject → IGameAccess; RealSubject → GameFacade; Proxy → SecurityGameProxy, LoggingGameProxy, LazyGameProxy; Client → ZombieShooterGame | 3 keičiamos realizacijos; greitaveikos ir atminties matavimai |
+| Memento | Client → SessionMementoManager; Originator → MementoOriginator; Caretaker → MementoCaretaker | Enkapsuliacija, saugus duomenų atstatymas |
+| Visitor | Visitor → IEntityVisitor; Concrete Visitors → EntityStatsVisitor, EntityProximityVisitor, EntityDebuggingVisitor | 3 skirtingos realizacijos |
 
 `EntityFactory` sukuria `ZombieBuilder` ir perduoda jį `ZombieDirector`. Builder žino,
 KAIP pagaminti dalį, o Director – KOKIA TVARKA kviesti žingsnius (`Reset()` → `OfKind`
