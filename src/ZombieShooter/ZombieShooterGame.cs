@@ -4,6 +4,8 @@ using Microsoft.Xna.Framework.Input;
 using ZombieShooter.Core;
 using ZombieShooter.Core.Commands;
 using ZombieShooter.Core.Networking;
+using ZombieShooter.Core.Memento;
+using ZombieShooter.Core.Visitor;
 using NVector2 = System.Numerics.Vector2;
 
 namespace ZombieShooter;
@@ -30,6 +32,8 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
     private int _playerCount = 1;
     private string _notice = "SURVIVE THE HORDE";
     private float _noticeTime = 3;
+    private SessionMementoManager _checkpointManager = null!;
+    private VisitorDisplay _visitorDisplay = new VisitorDisplay();
 
     public ZombieShooterGame(NetworkGameClient? network = null)
     {
@@ -64,6 +68,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
                 Environment.TickCount),
                 isAdmin: true);
         _session = _facade.Session;
+        _checkpointManager = new SessionMementoManager(_session);
         if (_network is not null) _session.ApplySnapshot(_network.Latest.Snapshot);
         _session.Attach(this);
         _consoleHistory.Clear();
@@ -174,6 +179,23 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             else if (_network is null && Pressed(Keys.R)) Restart();
 
             if (_network is null && Pressed(Keys.P)) _session.TogglePause();
+
+            if (_network is null && Pressed(Keys.T))
+            {
+                bool hadCheckpoint = _checkpointManager.HasCheckpoint();
+                if (_checkpointManager.ToggleCheckpoint())
+                {
+                    _notice = hadCheckpoint ? "CHECKPOINT RESTORED" : "CHECKPOINT MADE";
+                    _noticeTime = 1;
+                }
+            }
+
+            if (_network is null && Pressed(Keys.F4))
+            {
+                _visitorDisplay.IsVisible = !_visitorDisplay.IsVisible;
+                _notice = _visitorDisplay.IsVisible ? "ANALYSIS ON" : "ANALYSIS OFF";
+                _noticeTime = 1;
+            }
         }
         if (_network is not null)
         {
@@ -223,6 +245,16 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             {
                 HighScores.Instance.Submit(_session.Score);
                 _noticeTime -= dt;
+
+                var allEntities = new List<Entity>();
+                allEntities.AddRange(_session.Players);
+                allEntities.AddRange(_session.Zombies);
+                allEntities.AddRange(_session.Bullets);
+                allEntities.AddRange(_session.Pickups);
+                var playerPos = _session.Players.Count > 0
+                    ? _session.Players[0].Position
+                    : NVector2.Zero;
+                _visitorDisplay.CollectData(allEntities, playerPos);
             }
         }
         _previous = keys;
@@ -279,7 +311,7 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
         foreach (var bullet in _session.Bullets) Box(bullet.Position.X - 3, bullet.Position.Y - 3, 6, 6, Color.LightGoldenrodYellow);
         Box(0, 0, 1280, 60, new Color(12, 16, 20));
         Text($"WAVE {_session.Wave}  LEFT {_session.EnemiesRemaining}  SCORE {_session.Score}", 20, 12, Color.White);
-        Text((_network is null ? "E RELOAD Z UNDO 1/2 GUN P PAUSE R RESET F2 COOP F3 MODE F1 CONSOLE" : $"ONLINE P{_network.PlayerId} WASD MOUSE E RELOAD Z UNDO 1/2 GUN F1 CONSOLE"), 20, 38, Color.LightSlateGray, 2);
+        Text((_network is null ? "E RELOAD Z UNDO 1/2 GUN P PAUSE R RESET T CHECKPOINT F1 CONSOLE F2 COOP F3 MODE F4 STATS" : $"ONLINE P{_network.PlayerId} WASD MOUSE E RELOAD Z UNDO 1/2 GUN F1 CONSOLE"), 20, 38, Color.LightSlateGray, 2);
         for (int i = 0; i < _session.Players.Count; i++)
         {
             var player = _session.Players[i];
@@ -308,6 +340,9 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
             Box(250, 220, 800, 45, Color.Black);
             Text(_network.Error ?? "WAITING FOR SECOND PLAYER", 280, 232, Color.Gold, 3);
         }
+
+        if (_visitorDisplay.IsVisible) DrawVisitorPanel();
+
         if (_consoleOpen)
         {
             int top = 560 - 14 * _consoleHistory.Count;
@@ -324,6 +359,25 @@ public sealed class ZombieShooterGame : Game, INotificationOutput, IGameObserver
         }
         _batch.End();
         base.Draw(gameTime);
+    }
+
+    private void DrawVisitorPanel()
+    {
+        const int panelX = 835;
+        const int panelY = 70;
+        const int panelWidth = 425;
+        const int panelHeight = 400;
+        Box(panelX, panelY, panelWidth, panelHeight, Color.Black * 0f);
+        Box(panelX, panelY, panelWidth, 2, Color.White);
+        Box(panelX, panelY + panelHeight - 2, panelWidth, 2, Color.White);
+        var lines = _visitorDisplay.GetDisplayLines();
+        int y = panelY + 8;
+        foreach (var line in lines)
+        {
+            if (y > panelY + panelHeight - 15) break;
+            Text(line, panelX + 6, y, Color.White, 2);
+            y += 16;
+        }
     }
 
     protected override void UnloadContent()
